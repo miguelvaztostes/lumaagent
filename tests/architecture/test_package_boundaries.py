@@ -7,6 +7,7 @@ def test_agent_boundaries_are_explicit_packages() -> None:
     boundaries = {
         "api",
         "audit",
+        "business",
         "connectors",
         "discovery",
         "domain",
