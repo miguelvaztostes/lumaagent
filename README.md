@@ -9,12 +9,14 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01:
+Fundacao/T01 e dominio/T02:
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
 - Estrutura reservada para conectores, evidencias, politicas, conhecimento e avaliacao.
 - CI com lint, tipos e testes.
+- Contratos estritos de Tenant, Resource, Event, Investigation, Evidence e Hypothesis.
+- Isolamento cross-tenant verificavel antes da persistencia.
 - Sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
