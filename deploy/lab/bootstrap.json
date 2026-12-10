@@ -3,6 +3,7 @@
   "slug": "lab",
   "name": "Laboratorio Luma",
   "workspace_subject": "admin@lab",
+  "reviewer_subject": "revisor@lab",
   "resources": [
     {
       "resource_id": "5b0c7a1e-0000-4000-8000-00000000b001",

@@ -3,11 +3,14 @@
 import logging
 import os
 from collections.abc import Callable
+from uuid import UUID
 
 from fastapi import FastAPI
 
 from luma import __version__
+from luma.actions import ActionService, SimulatedExecutor
 from luma.api.auth import Authenticator, TokenRegistry
+from luma.api.routes.actions import router as actions_router
 from luma.api.routes.ingest import router as ingest_router
 from luma.api.routes.modes import router as modes_router
 from luma.api.routes.system import router as system_router
@@ -54,6 +57,28 @@ def _modes_from_environment() -> ModesService | None:
     from luma.persistence import build_engine, build_session_factory
 
     return ModesService(build_session_factory(build_engine(database_url)))
+
+
+def _shadow_from_environment() -> Callable[[UUID], bool]:
+    """Shadow per tenant from the runtime config; without a readable config every tenant
+    is shadow, so no action can execute (fail closed)."""
+    path = os.getenv("LUMA_RUNTIME_CONFIG")
+    if not path:
+        return lambda _tenant: True
+    from luma.runtime.config import RuntimeConfig
+
+    try:
+        config = RuntimeConfig.load(path)
+    except (OSError, ValueError):
+        LOGGER.warning("runtime config unreadable; actions stay in shadow")
+        return lambda _tenant: True
+    return config.is_shadow
+
+
+def _actions_from_environment(modes: ModesService | None) -> ActionService | None:
+    if modes is None:
+        return None
+    return ActionService(modes.factory, SimulatedExecutor(), is_shadow=_shadow_from_environment())
 
 
 def _discovery_from_environment(modes: ModesService | None) -> DiscoveryService | None:
@@ -114,6 +139,7 @@ def create_app(
     business_service: BusinessService | None = None,
     automation_service: AutomationService | None = None,
     delivery_service: DeliveryService | None = None,
+    action_service: ActionService | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -143,6 +169,7 @@ def create_app(
     application.state.delivery_service = delivery_service or (
         DeliveryService(modes) if modes else None
     )
+    application.state.action_service = action_service or _actions_from_environment(modes)
     workspace = application.state.workspace_service
     application.state.postmortem_service = postmortem_service or (
         PostmortemService(modes, workspace) if modes and workspace else None
@@ -151,6 +178,7 @@ def create_app(
     application.include_router(ingest_router)
     application.include_router(workspace_router)
     application.include_router(modes_router)
+    application.include_router(actions_router)
     application.include_router(ui_router)
     return application
 

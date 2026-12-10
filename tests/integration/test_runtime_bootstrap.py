@@ -29,7 +29,11 @@ def test_bootstrap_is_idempotent_and_writes_only_a_digest(
 ) -> None:
     _, factory, _ = database
     tokens = tmp_path / "state" / "api_tokens.json"
-    first = bootstrap(factory, spec(), workspace_token=TOKEN, tokens_file=tokens)
+    with pytest.raises(ValueError, match="differ"):
+        bootstrap(factory, spec(), workspace_token=TOKEN, tokens_file=tokens, reviewer_token=TOKEN)
+    first = bootstrap(
+        factory, spec(), workspace_token=TOKEN, tokens_file=tokens, reviewer_token="r" * 48
+    )
     assert (first.tenant_created, first.resources_created, first.integrations_created) == (
         True,
         1,
@@ -42,6 +46,9 @@ def test_bootstrap_is_idempotent_and_writes_only_a_digest(
     registry = TokenRegistry(TokenGrant.model_validate(g, strict=False) for g in json.loads(raw))
     principal = registry.authenticate(TOKEN)
     assert principal is not None and principal.tenant_id == spec().tenant_id
+    reviewer = registry.authenticate("r" * 48)
+    assert reviewer is not None and reviewer.subject == "revisor@lab"
+    assert "r" * 48 not in raw
 
     again = bootstrap(factory, spec())
     assert (again.tenant_created, again.resources_created, again.integrations_created) == (

@@ -57,6 +57,8 @@ class BootstrapSpec(DomainModel):
     slug: Annotated[str, Field(pattern=r"^[a-z0-9][a-z0-9-]{1,62}$")]
     name: Annotated[str, Field(min_length=1, max_length=120)]
     workspace_subject: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.@:\-]{1,128}$")]
+    # Optional second person, so four-eyes reviews and action approvals can be tried.
+    reviewer_subject: Annotated[str, Field(pattern=r"^[A-Za-z0-9_.@:\-]{1,128}$")] | None = None
     resources: tuple[ResourceSeed, ...] = ()
     integrations: tuple[IntegrationSeed, ...] = ()
 
@@ -76,7 +78,10 @@ def bootstrap(
     now: datetime | None = None,
     workspace_token: str | None = None,
     tokens_file: Path | None = None,
+    reviewer_token: str | None = None,
 ) -> BootstrapResult:
+    if reviewer_token and reviewer_token == workspace_token:
+        raise ValueError("reviewer token must differ from the workspace token")
     at = now or datetime.now(UTC)
     tenant_id = spec.tenant_id
     created_resources = created_integrations = 0
@@ -124,11 +129,15 @@ def bootstrap(
                 created_integrations += 1
     grant_written = False
     if workspace_token and tokens_file is not None:
-        grant = grant_for(workspace_token, tenant_id, spec.workspace_subject, {Role.RESPONDER})
+        grants = [grant_for(workspace_token, tenant_id, spec.workspace_subject, {Role.RESPONDER})]
+        if reviewer_token and spec.reviewer_subject:
+            grants.append(
+                grant_for(reviewer_token, tenant_id, spec.reviewer_subject, {Role.RESPONDER})
+            )
         tokens_file.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(tokens_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps([grant.model_dump(mode="json")]))
+            handle.write(json.dumps([grant.model_dump(mode="json") for grant in grants]))
         os.chmod(tokens_file, 0o640)
         grant_written = True
     return BootstrapResult(tenant_created, created_resources, created_integrations, grant_written)
@@ -146,6 +155,7 @@ def main() -> None:  # pragma: no cover - process entrypoint, exercised in the l
         spec,
         workspace_token=os.getenv("LUMA_WORKSPACE_TOKEN"),
         tokens_file=Path(tokens) if tokens else None,
+        reviewer_token=os.getenv("LUMA_REVIEWER_TOKEN"),
     )
     print(
         f"tenant_created={result.tenant_created} resources_created={result.resources_created} "

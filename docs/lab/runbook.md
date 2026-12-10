@@ -4,6 +4,8 @@ Sobe numa VM **nova e só de teste** a Luma completa (API, worker, Postgres) ao 
 com um host de exemplo. Nenhuma porta fica exposta na internet: tudo é publicado em `127.0.0.1` e
 acessado por túnel SSH.
 
+Depois de subir, siga o [teste completo](teste-completo.md) para testar todos os modos.
+
 ## O que você precisa
 
 - Uma VM Linux limpa (2 vCPU e 4 GB bastam) com Docker e o plugin `docker compose` 2.24 ou mais novo.
@@ -19,7 +21,7 @@ Nenhuma credencial é enviada por chat ou commitada. Todas ficam no `deploy/lab/
 git clone https://github.com/miguelvaztostes/lumaagent.git && cd lumaagent/deploy/lab
 cp .env.example .env
 # gere as senhas e o token
-for k in ZBX_DB_PASSWORD LUMA_DB_ADMIN_PASSWORD LUMA_DB_APP_PASSWORD ZBX_ADMIN_NEW_PASSWORD LUMA_WORKSPACE_TOKEN; do
+for k in ZBX_DB_PASSWORD LUMA_DB_ADMIN_PASSWORD LUMA_DB_APP_PASSWORD ZBX_ADMIN_NEW_PASSWORD LUMA_WORKSPACE_TOKEN LUMA_REVIEWER_TOKEN; do
   sed -i "s|^$k=.*|$k=$(openssl rand -hex 32)|" .env
 done
 nano .env   # preencha LUMA_MODEL_NAME e OPENAI_API_KEY
