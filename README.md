@@ -9,7 +9,7 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01, dominio/T02, persistencia/T03 e ingestao/T04:
+Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04 e Tool Broker/T05:
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -20,6 +20,8 @@ Fundacao/T01, dominio/T02, persistencia/T03 e ingestao/T04:
 - PostgreSQL com Alembic, RLS forcado, repositores, fila duravel e checkpoints.
 - Webhook `POST /v1/ingest/{integration_id}` assinado por HMAC, com nonce, dedup e criacao
   atomica de evento, investigacao e job ([detalhes](docs/ingestion/webhooks.md)).
+- Connector Protocol com capacidades tipadas, Tool Broker deny-by-default, `PolicyDecision`
+  versionada, auditoria sanitizada e conector mock ([detalhes](docs/tools/broker.md)).
 - Sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
