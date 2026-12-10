@@ -1,0 +1,226 @@
+"""Modes API: catalog, work sessions, versioned artifacts with review, maturity trail."""
+
+from typing import Annotated, Any
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import PlainTextResponse
+from pydantic import BaseModel, Field, ValidationError
+
+from luma.api.routes.workspace import Caller, _raise
+from luma.modes import (
+    CATALOG,
+    MEDIA_TYPES,
+    TRAIL,
+    ArtifactKind,
+    ArtifactVersion,
+    DraftInput,
+    InvalidArtifact,
+    Mode,
+    ModesService,
+    Stage,
+    StageStatus,
+    Trail,
+    WorkSession,
+)
+from luma.workspace import WorkspaceError
+
+router = APIRouter(prefix="/v1", tags=["modes"])
+
+
+def get_modes(request: Request) -> ModesService:
+    service: ModesService | None = getattr(request.app.state, "modes_service", None)
+    if service is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "modes are not configured")
+    return service
+
+
+Service = Annotated[ModesService, Depends(get_modes)]
+
+
+async def _call(function: Any, *args: Any, **kwargs: Any) -> Any:
+    try:
+        return await run_in_threadpool(function, *args, **kwargs)
+    except WorkspaceError as error:
+        raise _raise(error) from None
+    except (InvalidArtifact, ValidationError) as error:
+        detail = str(error) if isinstance(error, InvalidArtifact) else "invalid input"
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail) from None
+
+
+class ModeView(BaseModel):
+    mode: Mode
+    title: str
+    goal: str
+    artifacts: list[ArtifactKind]
+
+
+class StageView(BaseModel):
+    stage: Stage
+    order: int
+    title: str
+    done_when: str
+    mode: Mode
+
+
+class Catalog(BaseModel):
+    modes: list[ModeView]
+    trail: list[StageView]
+
+
+@router.get("/modes", response_model=Catalog)
+def catalog(_: Caller) -> Catalog:
+    return Catalog(
+        modes=[
+            ModeView(mode=s.mode, title=s.title, goal=s.goal, artifacts=sorted(s.artifacts))
+            for s in CATALOG.values()
+        ],
+        trail=[
+            StageView(
+                stage=s.stage, order=s.order, title=s.title, done_when=s.done_when, mode=s.mode
+            )
+            for s in TRAIL
+        ],
+    )
+
+
+class CreateSession(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    mode: Mode
+    title: Annotated[str, Field(min_length=1, max_length=160)]
+    service_id: UUID | None = None
+
+
+@router.post("/sessions", response_model=WorkSession, status_code=201)
+async def create_session(body: CreateSession, caller: Caller, service: Service) -> WorkSession:
+    result: WorkSession = await _call(
+        service.create_session, caller, body.mode, body.title, body.service_id
+    )
+    return result
+
+
+@router.get("/sessions", response_model=list[WorkSession])
+async def list_sessions(caller: Caller, service: Service) -> list[WorkSession]:
+    result: list[WorkSession] = await _call(service.list_sessions, caller)
+    return result
+
+
+@router.post("/sessions/{session_id}/close", response_model=WorkSession)
+async def close_session(session_id: UUID, caller: Caller, service: Service) -> WorkSession:
+    result: WorkSession = await _call(service.close_session, caller, session_id)
+    return result
+
+
+class DraftBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    kind: ArtifactKind
+    name: str
+    content: str
+    sources: list[str] = []
+    gaps: list[str] = []
+
+
+@router.get("/sessions/{session_id}/artifacts", response_model=list[ArtifactVersion])
+async def list_artifacts(
+    session_id: UUID, caller: Caller, service: Service
+) -> list[ArtifactVersion]:
+    result: list[ArtifactVersion] = await _call(service.artifacts, caller, session_id)
+    return result
+
+
+@router.post("/sessions/{session_id}/artifacts", response_model=ArtifactVersion, status_code=201)
+async def add_draft(
+    session_id: UUID, body: DraftBody, caller: Caller, service: Service
+) -> ArtifactVersion:
+    def build() -> DraftInput:
+        return DraftInput.model_validate(body.model_dump(), strict=False)
+
+    draft = await _call(build)
+    result: ArtifactVersion = await _call(service.add_draft, caller, session_id, draft)
+    return result
+
+
+@router.get("/artifacts/{artifact_id}", response_model=ArtifactVersion)
+async def get_version(
+    artifact_id: UUID,
+    caller: Caller,
+    service: Service,
+    version: Annotated[int | None, Query(ge=1)] = None,
+) -> ArtifactVersion:
+    result: ArtifactVersion = await _call(service.version, caller, artifact_id, version)
+    return result
+
+
+@router.get("/artifacts/{artifact_id}/download", response_class=PlainTextResponse)
+async def download(
+    artifact_id: UUID,
+    caller: Caller,
+    service: Service,
+    version: Annotated[int | None, Query(ge=1)] = None,
+) -> PlainTextResponse:
+    found: ArtifactVersion = await _call(service.version, caller, artifact_id, version)
+    filename = found.name.rsplit("/", 1)[-1]
+    return PlainTextResponse(
+        found.content or "",
+        media_type=MEDIA_TYPES[found.kind].value,
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Content-Type-Options": "nosniff",
+            "X-Luma-Artifact-Status": found.status.value,
+            "X-Luma-Artifact-Sha256": found.sha256,
+        },
+    )
+
+
+class ReviewBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    approve: bool
+    note: Annotated[str | None, Field(max_length=2000)] = None
+
+
+@router.post("/artifacts/{artifact_id}/versions/{version}/review", response_model=ArtifactVersion)
+async def review(
+    artifact_id: UUID,
+    version: Annotated[int, Path(ge=1)],
+    body: ReviewBody,
+    caller: Caller,
+    service: Service,
+) -> ArtifactVersion:
+    result: ArtifactVersion = await _call(
+        service.review, caller, artifact_id, version, approve=body.approve, note=body.note
+    )
+    return result
+
+
+@router.get("/services/{service_id}/trail", response_model=Trail)
+async def trail(service_id: UUID, caller: Caller, service: Service) -> Trail:
+    result: Trail = await _call(service.trail, caller, service_id)
+    return result
+
+
+class StageBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    status: StageStatus
+    note: Annotated[str | None, Field(max_length=2000)] = None
+    evidence: Annotated[list[UUID], Field(max_length=20)] = []
+
+
+@router.put("/services/{service_id}/trail/{stage}", response_model=Trail)
+async def set_stage(
+    service_id: UUID, stage: Stage, body: StageBody, caller: Caller, service: Service
+) -> Trail:
+    result: Trail = await _call(
+        service.set_stage,
+        caller,
+        service_id,
+        stage,
+        body.status,
+        note=body.note,
+        evidence=body.evidence,
+    )
+    return result
