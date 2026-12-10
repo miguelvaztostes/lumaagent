@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from enum import StrEnum
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import and_, delete, or_, select, text, update
@@ -19,6 +20,7 @@ from luma.domain import (
     EventState,
     Evidence,
     EvidenceQuality,
+    EvidenceStatistics,
     Hypothesis,
     HypothesisStatus,
     IngestionSource,
@@ -346,15 +348,32 @@ class EvidenceRepository(ScopedRepository):
                 source_ref=evidence.source_ref,
                 summary=evidence.summary,
                 unit=evidence.unit,
+                statistics=(
+                    evidence.statistics.model_dump(mode="json")
+                    if evidence.statistics is not None
+                    else None
+                ),
             )
         )
         self._session.flush()
 
+    def get_many(self, evidence_ids: list[UUID]) -> list[Evidence]:
+        """Fetch only evidence that exists in this tenant; unknown ids are simply absent."""
+        if not evidence_ids:
+            return []
+        return [
+            evidence
+            for evidence in self._list(EvidenceRow.evidence_id.in_(evidence_ids))
+        ]
+
     def list_for_investigation(self, investigation_id: UUID) -> list[Evidence]:
+        return self._list(EvidenceRow.investigation_id == investigation_id)
+
+    def _list(self, criterion: Any) -> list[Evidence]:
         rows = self._session.scalars(
             select(EvidenceRow)
             .where(
-                EvidenceRow.investigation_id == investigation_id,
+                criterion,
                 EvidenceRow.tenant_id == self._tenant_id,
             )
             .order_by(EvidenceRow.retrieved_at, EvidenceRow.evidence_id)
@@ -377,6 +396,11 @@ class EvidenceRepository(ScopedRepository):
                 source_ref=row.source_ref,
                 summary=row.summary,
                 unit=row.unit,
+                statistics=(
+                    EvidenceStatistics.model_validate(row.statistics, strict=False)
+                    if row.statistics is not None
+                    else None
+                ),
             )
             for row in rows
         ]

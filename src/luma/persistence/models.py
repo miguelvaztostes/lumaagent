@@ -138,6 +138,7 @@ class EvidenceRow(Base):
             ondelete="CASCADE",
         ),
         Index("ix_evidence_tenant_investigation", "tenant_id", "investigation_id"),
+        Index("ix_evidence_tenant_fingerprint", "tenant_id", "query_fingerprint"),
     )
 
     evidence_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
@@ -156,6 +157,7 @@ class EvidenceRow(Base):
     source_ref: Mapped[str] = mapped_column(String(512))
     summary: Mapped[str] = mapped_column(Text)
     unit: Mapped[str | None] = mapped_column(String(64))
+    statistics: Mapped[dict[str, object] | None] = mapped_column(JSONB)
 
 
 class HypothesisRow(Base):

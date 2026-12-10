@@ -3,6 +3,7 @@
 from luma.domain.entities import (
     Event,
     Evidence,
+    EvidenceStatistics,
     Hypothesis,
     Integration,
     Investigation,
@@ -36,6 +37,7 @@ __all__ = [
     "EventState",
     "Evidence",
     "EvidenceQuality",
+    "EvidenceStatistics",
     "Hypothesis",
     "HypothesisStatus",
     "IngestionSource",

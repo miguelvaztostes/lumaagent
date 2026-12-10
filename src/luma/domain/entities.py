@@ -122,6 +122,33 @@ class Investigation(TenantScopedModel):
         return self
 
 
+class EvidenceStatistics(DomainModel):
+    """Deterministic, auditable numbers derived from a series. ``None`` means "not computable"."""
+
+    points: Annotated[int, Field(ge=0)]
+    samples: Annotated[int, Field(ge=0)]
+    missing: Annotated[int, Field(ge=0)]
+    minimum: float | None = None
+    maximum: float | None = None
+    mean: float | None = None
+    p95: float | None = None
+    last: float | None = None
+    last_sample_at: AwareDateTime | None = None
+    stale: bool = False
+    baseline_mean: float | None = None
+    baseline_delta_pct: float | None = None
+
+    @model_validator(mode="after")
+    def validate_counts(self) -> Self:
+        if self.samples + self.missing != self.points:
+            raise ValueError("samples and missing must add up to points")
+        if self.samples == 0 and any(
+            value is not None for value in (self.minimum, self.maximum, self.mean, self.last)
+        ):
+            raise ValueError("statistics without samples cannot carry values")
+        return self
+
+
 class Evidence(TenantScopedModel):
     """Immutable observation with provenance and data-handling metadata."""
 
@@ -140,6 +167,7 @@ class Evidence(TenantScopedModel):
     source_ref: Annotated[str, Field(min_length=1, max_length=512)]
     summary: LongText
     unit: Annotated[str, Field(min_length=1, max_length=64)] | None = None
+    statistics: EvidenceStatistics | None = None
 
     @model_validator(mode="after")
     def validate_interval(self) -> Self:
