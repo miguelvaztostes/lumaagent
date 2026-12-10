@@ -1,0 +1,93 @@
+# Luma
+
+Luma e um agente de IA para engenharia de confiabilidade, investigacao de incidentes e operacoes
+seguras. O produto nasce **read-only por padrao**, orientado a evidencias e com autorizacao
+deterministica no servidor.
+
+Este repositorio contem a nova implementacao. O projeto `luma-o11y` e usado somente como
+referencia de identidade visual e experiencia anterior.
+
+## Estado atual
+
+Fundacao/T01:
+
+- API FastAPI com endpoints de saude e prontidao.
+- Monolito modular com fronteiras explicitas.
+- Estrutura reservada para conectores, evidencias, politicas, conhecimento e avaliacao.
+- CI com lint, tipos e testes.
+- Sem LLM real, credenciais, conectores externos ou acesso a producao.
+
+## Principios
+
+1. Evidencia antes de diagnostico.
+2. O modelo interpreta; o backend autentica, autoriza, calcula e limita.
+3. Consultas tipadas e direcionadas, nunca acesso generico a shell, SQL ou APIs.
+4. Resultado inconclusivo e um resultado valido.
+5. Investigacao e atuacao sao planos separados.
+6. Escrita futura exige plano imutavel, aprovacao independente e verificacao.
+7. Traces, auditoria e evals fazem parte do produto, nao sao complementos.
+
+## Arquitetura
+
+```text
+API / eventos
+    |
+Event Gateway -> Orchestrator -> Investigator -> Reviewer -> Relatorio
+                      |              |
+                 Policy Engine   Model Adapter
+                      |              |
+                  Tool Broker -> Connectors / Diagnostic Gateway
+                      |
+            Evidence / Knowledge / Topology / Audit
+
+Action Controller (futuro, isolado do fluxo de investigacao)
+```
+
+A descricao completa esta em
+[`docs/architecture/agent-architecture.md`](docs/architecture/agent-architecture.md).
+
+## Estrutura
+
+```text
+src/luma/
+  api/             HTTP e contratos de entrada/saida
+  domain/          entidades e regras sem dependencias externas
+  orchestration/   estados, checkpoints, budgets e cancelamento
+  policies/        autorizacao e decisoes deny-by-default
+  models/          adaptadores de provedores de modelo
+  tools/           broker e contratos fechados de ferramentas
+  connectors/      adaptadores Zabbix, Prometheus e futuras fontes
+  evidence/        proveniencia, qualidade, redacao e validacao
+  knowledge/       runbooks, memoria validada e topologia
+  audit/           eventos de auditoria append-only
+  workers/         execucao assincrona e retomada idempotente
+gateway/           plano distribuido de diagnostico restrito
+evals/             fixtures, ground truth e regressao do agente
+tests/             unitarios, arquitetura, contrato, integracao e seguranca
+```
+
+## Desenvolvimento local
+
+Requer Python 3.12 ou superior.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python -m pip install -e ".[dev]"
+.\.venv\Scripts\python -m ruff check .
+.\.venv\Scripts\python -m mypy src tests
+.\.venv\Scripts\python -m pytest
+.\.venv\Scripts\python -m uvicorn luma.main:app --reload
+```
+
+Depois, acesse `http://127.0.0.1:8000/health`, `/ready` ou `/docs`.
+
+## Referencias de engenharia
+
+- [OpenAI - Building agents](https://developers.openai.com/tracks/building-agents)
+- [OpenAI - Guardrails and human review](https://developers.openai.com/api/docs/guides/agents/guardrails-approvals)
+- [Datadog - How we built an AI SRE agent](https://www.datadoghq.com/blog/building-bits-ai-sre/)
+- [PagerDuty - Deep Incident Investigation](https://www.pagerduty.com/eng/inside-pagerdutys-sre-agent-how-we-built-deep-incident-investigation/)
+- [AWS Ops Agent](https://docs.aws.amazon.com/devopsagent/latest/userguide/)
+- [Google SRE - AI in SRE](https://sre.google/resources/practices-and-processes/ai-engineering-reliable-operations/)
+- [OWASP Top 10 for Agentic Applications 2026](https://genai.owasp.org/top-10-for-agentic-applications-2026/)
+

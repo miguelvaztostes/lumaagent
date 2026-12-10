@@ -1,0 +1,27 @@
+from importlib import import_module
+
+from luma.main import app
+
+
+def test_agent_boundaries_are_explicit_packages() -> None:
+    boundaries = {
+        "api",
+        "audit",
+        "connectors",
+        "domain",
+        "evidence",
+        "knowledge",
+        "models",
+        "orchestration",
+        "policies",
+        "tools",
+        "workers",
+    }
+
+    for boundary in boundaries:
+        assert import_module(f"luma.{boundary}") is not None
+
+
+def test_asgi_entrypoint_exposes_luma() -> None:
+    assert app.title == "Luma"
+
