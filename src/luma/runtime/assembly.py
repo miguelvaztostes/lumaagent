@@ -79,6 +79,10 @@ class Runtime:
     def tenant_ids(self) -> tuple[UUID, ...]:
         return tuple(tenant.tenant_id for tenant in self.config.tenants)
 
+    @property
+    def investigating_tenant_ids(self) -> tuple[UUID, ...]:
+        return self.config.investigating_tenants()
+
 
 def build_runtime(
     config: RuntimeConfig,

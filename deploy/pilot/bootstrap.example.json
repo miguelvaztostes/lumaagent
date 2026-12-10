@@ -1,0 +1,15 @@
+{
+  "tenant_id": "00000000-0000-4000-8000-0000000000a1",
+  "slug": "cliente",
+  "name": "Cliente piloto",
+  "workspace_subject": "sre@cliente",
+  "resources": [],
+  "integrations": [
+    {
+      "integration_id": "00000000-0000-4000-8000-0000000000c1",
+      "source": "zabbix",
+      "name": "Zabbix do cliente",
+      "secret_ref": "env:LUMA_INGEST_SECRET_ZABBIX_CLIENTE"
+    }
+  ]
+}

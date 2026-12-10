@@ -1,6 +1,8 @@
 """FastAPI application factory."""
 
+import logging
 import os
+from collections.abc import Callable
 
 from fastapi import FastAPI
 
@@ -33,11 +35,37 @@ def _workspace_from_environment() -> WorkspaceService | None:
     return WorkspaceService(build_session_factory(build_engine(database_url)))
 
 
+LOGGER = logging.getLogger("luma.api")
+
+
+def _readiness_from_environment() -> Callable[[], bool] | None:
+    database_url = os.getenv("LUMA_DATABASE_URL")
+    if not database_url:
+        return None
+    from sqlalchemy import text
+
+    from luma.persistence import build_engine
+
+    engine = build_engine(database_url)
+
+    def probe() -> bool:
+        try:
+            with engine.connect() as connection:
+                connection.execute(text("SELECT 1"))
+            return True
+        except Exception as error:  # readiness must answer, never raise
+            LOGGER.warning("readiness: database unavailable (%s)", type(error).__name__)
+            return False
+
+    return probe
+
+
 def create_app(
     ingestion_service: IngestionService | None = None,
     *,
     workspace_service: WorkspaceService | None = None,
     authenticator: Authenticator | None = None,
+    readiness: Callable[[], bool] | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -48,6 +76,7 @@ def create_app(
     application.state.ingestion_service = ingestion_service or _service_from_environment()
     application.state.workspace_service = workspace_service or _workspace_from_environment()
     application.state.authenticator = authenticator or TokenRegistry.from_environment()
+    application.state.readiness = readiness or _readiness_from_environment()
     application.include_router(system_router)
     application.include_router(ingest_router)
     application.include_router(workspace_router)

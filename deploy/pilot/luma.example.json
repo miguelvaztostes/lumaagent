@@ -1,0 +1,19 @@
+{
+  "tenants": [
+    {
+      "tenant_id": "00000000-0000-4000-8000-0000000000a1",
+      "flags": {"investigate": true, "shadow": true},
+      "policy": {
+        "version": 1,
+        "allowed_tools": ["describe_resource", "list_alerts", "query_metric"],
+        "allowed_environments": ["production", "staging"],
+        "max_window_minutes": 360
+      },
+      "zabbix": {
+        "tenant_id": "00000000-0000-4000-8000-0000000000a1",
+        "url": "https://zabbix.cliente.example/api_jsonrpc.php",
+        "token_ref": "env:LUMA_CONNECTOR_SECRET_ZABBIX_CLIENTE"
+      }
+    }
+  ]
+}

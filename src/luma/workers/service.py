@@ -52,10 +52,9 @@ def run_forever(
 
 
 def main() -> None:  # pragma: no cover - process entrypoint, exercised in the lab
-    logging.basicConfig(
-        level=os.getenv("LUMA_LOG_LEVEL", "INFO"),
-        format="%(asctime)s %(levelname)s %(name)s %(message)s",
-    )
+    from luma.runtime import configure_logging
+
+    configure_logging()
     from luma.persistence import build_engine, build_session_factory
     from luma.runtime import RuntimeConfig, build_runtime
 
@@ -76,10 +75,15 @@ def main() -> None:  # pragma: no cover - process entrypoint, exercised in the l
 
     signal.signal(signal.SIGTERM, request_stop)
     signal.signal(signal.SIGINT, request_stop)
-    LOGGER.info("worker started for %d tenant(s)", len(runtime.tenant_ids))
+    active = runtime.investigating_tenant_ids
+    LOGGER.info(
+        "worker started: %d tenant(s) investigating, %d paused",
+        len(active),
+        len(runtime.tenant_ids) - len(active),
+    )
     run_forever(
         worker,
-        runtime.tenant_ids,
+        active,
         stop,
         poll_seconds=float(os.getenv("LUMA_WORKER_POLL_SECONDS", "5")),
     )
