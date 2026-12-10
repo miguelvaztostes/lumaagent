@@ -9,8 +9,8 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 a Revisor/T11 (dominio, persistencia, ingestao, Tool Broker, conectores, evidencias,
-modelos, investigador, revisor):
+Fundacao/T01 a Conhecimento/T12 (dominio, persistencia, ingestao, Tool Broker, conectores,
+evidencias, modelos, investigador, revisor, runbooks):
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -37,6 +37,8 @@ modelos, investigador, revisor):
   ([detalhes](docs/investigation/investigator.md)).
 - Revisor deterministico: bloqueia evidencia inexistente ou fora do escopo, horarios impossiveis,
   numeros sem evidencia e confianca inflada ([detalhes](docs/review/reviewer.md)).
+- Runbooks versionados com ACL, publicacao revisada por outra pessoa, busca filtrada antes do
+  ranking e documentos hostis tratados como dado ([detalhes](docs/knowledge/runbooks.md)).
 - CI sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios

@@ -280,3 +280,32 @@ class IngestNonceRow(Base):
     nonce: Mapped[str] = mapped_column(String(128), primary_key=True)
     body_sha256: Mapped[str] = mapped_column(String(64))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class KnowledgeRunbookRow(Base):
+    """The generated ``search`` tsvector column is maintained by PostgreSQL and not mapped."""
+
+    __tablename__ = "knowledge_runbooks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "slug", "version", name="uq_knowledge_runbooks_version"),
+        Index("ix_knowledge_runbooks_tenant_status", "tenant_id", "status"),
+    )
+
+    runbook_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False
+    )
+    slug: Mapped[str] = mapped_column(String(96), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    tags: Mapped[list[str]] = mapped_column(ARRAY(String(64)), nullable=False)
+    allowed_roles: Mapped[list[str]] = mapped_column(ARRAY(String(64)), nullable=False)
+    author: Mapped[str] = mapped_column(String(128), nullable=False)
+    reviewer: Mapped[str | None] = mapped_column(String(128))
+    content_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
