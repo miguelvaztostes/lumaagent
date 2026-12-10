@@ -25,6 +25,7 @@ llm = [
 ]
 dev = [
   "anthropic>=2.20,<3.0",
+  "cryptography>=46,<52",
   "openai>=3.66,<4.0",
   "mypy>=1.14,<2.0",
   "pytest>=8.3,<9.0",
