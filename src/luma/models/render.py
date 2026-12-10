@@ -56,13 +56,31 @@ def strict_json_schema(output_type: type[BaseModel]) -> dict[str, Any]:
     return schema
 
 
+# Value constraints are enforced by pydantic after the call; providers differ in which of these
+# keywords their constrained decoding accepts, so they are not sent.
+_CLIENT_SIDE_KEYWORDS = (
+    "default",
+    "title",
+    "minLength",
+    "maxLength",
+    "minItems",
+    "maxItems",
+    "minimum",
+    "maximum",
+    "exclusiveMinimum",
+    "exclusiveMaximum",
+    "pattern",
+    "multipleOf",
+)
+
+
 def _close(node: object) -> None:
     if isinstance(node, dict):
         if node.get("type") == "object" or "properties" in node:
             properties = node.get("properties", {})
             node["additionalProperties"] = False
             node["required"] = sorted(properties)
-        for key in ("default", "title"):
+        for key in _CLIENT_SIDE_KEYWORDS:
             node.pop(key, None)
         for value in node.values():
             _close(value)
