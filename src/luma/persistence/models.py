@@ -368,3 +368,46 @@ class ChangeEventRow(Base):
     author: Mapped[str | None] = mapped_column(String(160))
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class InvestigationTransitionRow(Base):
+    __tablename__ = "investigation_transitions"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_transitions_investigation",
+            ondelete="CASCADE",
+        ),
+        Index("ix_transitions_investigation", "tenant_id", "investigation_id", "at"),
+    )
+
+    transition_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    to_state: Mapped[str] = mapped_column(String(32))
+    actor: Mapped[str] = mapped_column(String(128))
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class InvestigationFeedbackRow(Base):
+    __tablename__ = "investigation_feedback"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_feedback_investigation",
+            ondelete="CASCADE",
+        ),
+        Index("ix_feedback_investigation", "tenant_id", "investigation_id", "created_at"),
+    )
+
+    feedback_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    author: Mapped[str] = mapped_column(String(128))
+    verdict: Mapped[str] = mapped_column(String(32))
+    actual_cause: Mapped[str | None] = mapped_column(String(2000))
+    action_taken: Mapped[str | None] = mapped_column(String(2000))
+    outcome: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

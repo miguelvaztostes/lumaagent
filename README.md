@@ -9,8 +9,8 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 a Logs e MCP/T15 (dominio, persistencia, ingestao, Tool Broker, conectores,
-evidencias, modelos, investigador, revisor, runbooks, gateway, topologia, logs, MCP):
+Fundacao/T01 a Workspace/T16 (dominio, persistencia, ingestao, Tool Broker, conectores,
+evidencias, modelos, investigador, revisor, runbooks, gateway, topologia, logs, MCP, workspace):
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -48,6 +48,9 @@ evidencias, modelos, investigador, revisor, runbooks, gateway, topologia, logs, 
   ([detalhes](docs/connectors/loki.md)).
 - Gate MCP somente leitura: servidores do operador, allowlist, anotacoes, hash fixado, quota e saida
   nao confiavel ([detalhes](docs/mcp/readonly.md)).
+- Workspace: API e UI minima com timeline, evidencias, estado, cancelamento e feedback por papel
+  (`viewer`/`responder`), isolada por tenant; worker da fila com lease e retomada
+  ([detalhes](docs/workspace/api.md)).
 - CI sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
