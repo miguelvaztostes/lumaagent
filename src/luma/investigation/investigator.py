@@ -48,6 +48,7 @@ from luma.models import (
     ToolSchema,
     UntrustedBlock,
 )
+from luma.review import Finding, Reviewer, Severity
 from luma.tools import InvocationContext, ToolBroker, ToolCall
 from luma.tools.broker import ResourceResolver
 from luma.tools.registry import TOOLS, WindowArguments
@@ -170,6 +171,7 @@ class InvestigationReport:
     rounds_used: int
     tool_calls_used: int
     stop_reason: str | None
+    findings: tuple[Finding, ...] = ()
 
 
 def _utc_now() -> datetime:
@@ -194,7 +196,9 @@ class Investigator:
         window: timedelta = timedelta(hours=1),
         baseline_offset: timedelta = timedelta(days=1),
         max_queries_per_round: int = 3,
+        reviewer: Reviewer | None = None,
     ) -> None:
+        self._reviewer = reviewer
         self._model = model
         self._broker = broker
         self._resources = resources
@@ -233,9 +237,16 @@ class Investigator:
                 self._move(data, progress, InvestigationState.REVIEWING)
             final = self._conclude(progress)
             hypotheses = self._hypotheses(data, progress)
+            findings: tuple[Finding, ...] = ()
+            if self._reviewer is not None:
+                review = self._reviewer.review(inv, hypotheses, final, now=self._clock())
+                hypotheses, final, findings = list(review.hypotheses), review.state, review.findings
+                progress.limitations.extend(
+                    f"revisao: {f.detail}" for f in findings if f.severity is Severity.BLOCK
+                )
             self._store.save_hypotheses(hypotheses)
             self._move(data, progress, final)
-            return self._report(data, progress, final, hypotheses)
+            return self._report(data, progress, final, hypotheses, findings)
         except CancelledError:
             state = self._store.state_of(inv.tenant_id, inv.investigation_id)
             return self._report(data, progress, state or InvestigationState.CANCELLED)
@@ -643,6 +654,7 @@ class Investigator:
         progress: _Progress,
         state: InvestigationState,
         hypotheses: list[Hypothesis] | None = None,
+        findings: tuple[Finding, ...] = (),
     ) -> InvestigationReport:
         next_steps = sorted({item for hyp in progress.hypotheses for item in hyp.missing})
         return InvestigationReport(
@@ -656,6 +668,7 @@ class Investigator:
             rounds_used=progress.rounds,
             tool_calls_used=progress.tool_calls,
             stop_reason=progress.stop,
+            findings=findings,
         )
 
 

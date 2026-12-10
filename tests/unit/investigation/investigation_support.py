@@ -23,6 +23,7 @@ from luma.evidence import EvidenceEngine
 from luma.investigation import InMemoryInvestigationStore, InvestigationInput, Investigator
 from luma.models import FakeModelClient, GuardedModelClient, InMemoryTraceSink, ModelRequest
 from luma.policies import ToolPolicy
+from luma.review import Reviewer
 from luma.tools import ConnectorRegistry, ToolBroker
 
 NOW = datetime(2026, 12, 10, 12, 0, tzinfo=UTC)
@@ -119,6 +120,7 @@ def harness(
     metrics: dict[tuple[str, str], MetricFixture] | None = None,
     store: InMemoryInvestigationStore | None = None,
     investigation: Investigation | None = None,
+    review: bool = False,
     **budget: Any,
 ) -> Harness:
     connector = MockConnector(
@@ -153,6 +155,7 @@ def harness(
         engine=EvidenceEngine(clock=lambda: NOW),
         store=store,
         clock=lambda: NOW,
+        reviewer=Reviewer(store) if review else None,
     )
     data = InvestigationInput(
         investigation=inv,
