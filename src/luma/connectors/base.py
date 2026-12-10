@@ -7,6 +7,7 @@ from luma.connectors.contracts import (
     AlertQuery,
     Capability,
     ConnectorResult,
+    LogQuery,
     MetricQuery,
     Target,
     TimeWindow,
@@ -45,7 +46,7 @@ class BaseConnector:
     def query_metric(self, target: Target, query: MetricQuery) -> ConnectorResult:
         return self._unsupported(Capability.QUERY_METRIC)
 
-    def query_logs(self, target: Target, window: TimeWindow) -> ConnectorResult:
+    def query_logs(self, target: Target, query: LogQuery) -> ConnectorResult:
         return self._unsupported(Capability.QUERY_LOGS)
 
     def query_traces(self, target: Target, window: TimeWindow) -> ConnectorResult:

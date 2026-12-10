@@ -90,6 +90,23 @@ class AlertQuery(DomainModel):
     limit: Annotated[int, Field(ge=1, le=MAX_ITEMS)] = 50
 
 
+LogTemplateKey = Annotated[str, Field(min_length=1, max_length=48, pattern=r"^[a-z][a-z0-9_]*$")]
+
+
+class LogQuery(DomainModel):
+    """A log query template from the connector's catalog; never raw LogQL or a free filter."""
+
+    window: TimeWindow
+    template: LogTemplateKey = "errors"
+    limit: Annotated[int, Field(ge=1, le=MAX_ITEMS)] = 100
+
+
+class LogLine(DomainModel):
+    at: AwareDateTime
+    level: Annotated[str, Field(max_length=16)] | None = None
+    message: Annotated[str, Field(max_length=1_000)]
+
+
 class DataPoint(DomainModel):
     at: AwareDateTime
     value: float | None  # None means "no sample", which is not zero
@@ -115,13 +132,14 @@ class ConnectorResult(DomainModel):
     unit: Annotated[str, Field(min_length=1, max_length=64)] | None = None
     points: tuple[DataPoint, ...] = ()
     alerts: tuple[AlertSummary, ...] = ()
+    log_lines: tuple[LogLine, ...] = ()
     attributes: Annotated[dict[str, str], Field(max_length=64)] = Field(default_factory=dict)
     truncated: bool = False
     detail: Annotated[str, Field(max_length=256)] | None = None
 
     @model_validator(mode="after")
     def validate_status(self) -> Self:
-        has_payload = bool(self.points or self.alerts or self.attributes)
+        has_payload = bool(self.points or self.alerts or self.attributes or self.log_lines)
         if self.status in {ResultStatus.UNSUPPORTED, ResultStatus.ERROR} and has_payload:
             raise ValueError("unsupported or failed results cannot carry data")
         return self
@@ -155,7 +173,7 @@ class Connector(Protocol):
 
     def query_metric(self, target: Target, query: MetricQuery) -> ConnectorResult: ...
 
-    def query_logs(self, target: Target, window: TimeWindow) -> ConnectorResult: ...
+    def query_logs(self, target: Target, query: LogQuery) -> ConnectorResult: ...
 
     def query_traces(self, target: Target, window: TimeWindow) -> ConnectorResult: ...
 

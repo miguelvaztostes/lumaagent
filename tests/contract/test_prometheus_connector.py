@@ -20,6 +20,7 @@ from luma.connectors import (
     AlertQuery,
     Capability,
     Connector,
+    LogQuery,
     MetricQuery,
     ResultStatus,
     Target,
@@ -442,7 +443,9 @@ def test_zabbix_and_prometheus_share_the_same_contract() -> None:
             connector.query_metric(target, MetricQuery(metric="not.mapped", window=WINDOW)).status
             is ResultStatus.NO_DATA
         )
-        assert connector.query_logs(target, WINDOW).status is ResultStatus.UNSUPPORTED
+        assert (
+            connector.query_logs(target, LogQuery(window=WINDOW)).status is ResultStatus.UNSUPPORTED
+        )
         assert connector.health().status is ResultStatus.OK
         results.append(metric)
     assert {result.points[0].at for result in results} == {WINDOW.start}

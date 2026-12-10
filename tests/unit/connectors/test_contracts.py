@@ -11,6 +11,7 @@ from luma.connectors import (
     Connector,
     ConnectorResult,
     DataPoint,
+    LogQuery,
     MetricFixture,
     MetricQuery,
     MockConnector,
@@ -33,7 +34,7 @@ def test_base_connector_reports_every_capability_as_unsupported() -> None:
         connector.describe_resource(TARGET),
         connector.list_alerts(TARGET, AlertQuery(window=WINDOW)),
         connector.query_metric(TARGET, MetricQuery(metric="cpu.util", window=WINDOW)),
-        connector.query_logs(TARGET, WINDOW),
+        connector.query_logs(TARGET, LogQuery(window=WINDOW)),
         connector.query_traces(TARGET, WINDOW),
         connector.list_changes(TARGET, WINDOW),
         connector.get_dependencies(TARGET),
@@ -102,5 +103,5 @@ def test_mock_preserves_missing_samples_and_reports_no_data() -> None:
     assert connector.describe_resource(other).status is ResultStatus.NO_DATA
     assert connector.list_alerts(other, AlertQuery(window=WINDOW)).status is ResultStatus.NO_DATA
     assert connector.health().status is ResultStatus.OK
-    assert connector.query_logs(TARGET, WINDOW).status is ResultStatus.UNSUPPORTED
+    assert connector.query_logs(TARGET, LogQuery(window=WINDOW)).status is ResultStatus.UNSUPPORTED
     assert (Capability.QUERY_METRIC, "web-01") in connector.calls

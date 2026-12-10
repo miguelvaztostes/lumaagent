@@ -17,11 +17,12 @@ from luma.connectors import (
     Capability,
     Connector,
     ConnectorResult,
+    LogQuery,
     MetricQuery,
     Target,
     TimeWindow,
 )
-from luma.connectors.contracts import MAX_ITEMS, MetricKey
+from luma.connectors.contracts import MAX_ITEMS, LogTemplateKey, MetricKey
 from luma.domain.base import AwareDateTime, DomainModel
 
 
@@ -60,6 +61,11 @@ class ListAlertsArguments(WindowArguments):
     limit: Annotated[int, Field(ge=1, le=MAX_ITEMS)] = 50
 
 
+class QueryLogsArguments(WindowArguments):
+    template: LogTemplateKey = "errors"
+    limit: Annotated[int, Field(ge=1, le=MAX_ITEMS)] = 100
+
+
 Dispatch = Callable[[Connector, Target, ToolArguments], ConnectorResult]
 
 
@@ -92,6 +98,12 @@ def _list_alerts(connector: Connector, target: Target, args: ToolArguments) -> C
     return connector.list_alerts(target, AlertQuery(window=args.window(), limit=args.limit))
 
 
+def _query_logs(connector: Connector, target: Target, args: ToolArguments) -> ConnectorResult:
+    assert isinstance(args, QueryLogsArguments)
+    query = LogQuery(window=args.window(), template=args.template, limit=args.limit)
+    return connector.query_logs(target, query)
+
+
 TOOLS: dict[str, ToolSpec] = {
     spec.name: spec
     for spec in (
@@ -100,5 +112,6 @@ TOOLS: dict[str, ToolSpec] = {
             "query_metric", 1, Capability.QUERY_METRIC, QueryMetricArguments, _query_metric
         ),
         ToolSpec("list_alerts", 1, Capability.LIST_ALERTS, ListAlertsArguments, _list_alerts),
+        ToolSpec("query_logs", 1, Capability.QUERY_LOGS, QueryLogsArguments, _query_logs),
     )
 }

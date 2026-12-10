@@ -9,8 +9,8 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 a Topologia/T14 (dominio, persistencia, ingestao, Tool Broker, conectores,
-evidencias, modelos, investigador, revisor, runbooks, gateway, topologia):
+Fundacao/T01 a Logs e MCP/T15 (dominio, persistencia, ingestao, Tool Broker, conectores,
+evidencias, modelos, investigador, revisor, runbooks, gateway, topologia, logs, MCP):
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -44,6 +44,10 @@ evidencias, modelos, investigador, revisor, runbooks, gateway, topologia):
   ([detalhes](docs/gateway/protocol.md)).
 - Catalogo de servicos, dependencias com origem e validade, grafo limitado ao tenant e eventos de
   mudanca idempotentes ([detalhes](docs/topology/catalog.md)).
+- Logs do Loki (direto ou via Grafana) por templates fixos, resumidos e redigidos na evidencia
+  ([detalhes](docs/connectors/loki.md)).
+- Gate MCP somente leitura: servidores do operador, allowlist, anotacoes, hash fixado, quota e saida
+  nao confiavel ([detalhes](docs/mcp/readonly.md)).
 - CI sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
