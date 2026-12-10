@@ -9,8 +9,8 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 a Modelos/T09 (dominio, persistencia, ingestao, Tool Broker, conectores, evidencias,
-modelos):
+Fundacao/T01 a Investigador/T10 (dominio, persistencia, ingestao, Tool Broker, conectores,
+evidencias, modelos, investigador):
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -32,6 +32,9 @@ modelos):
 - Camada de modelo com OpenAI (padrao) e Anthropic Claude (alternativa) atras de `ModelClient`,
   saida estruturada validada, guard de redacao/orcamento/timeout e fake no CI
   ([detalhes](docs/models/adapters.md)).
+- Investigador limitado e retomavel: maquina de estados, ate 3 hipoteses, consultas
+  discriminantes, cancelamento e confianca calculada pelo backend
+  ([detalhes](docs/investigation/investigator.md)).
 - CI sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios

@@ -49,3 +49,18 @@ def test_empty_message_renders_placeholder() -> None:
     from luma.models import Message, Role
 
     assert render_message_text(Message(role=Role.ASSISTANT)) == "(vazio)"
+
+
+def test_strict_schema_leaves_value_constraints_to_pydantic() -> None:
+    from typing import Annotated
+
+    from pydantic import BaseModel, Field
+
+    class Bounded(BaseModel):
+        name: Annotated[str, Field(max_length=10, pattern="^a")]
+        items: Annotated[list[int], Field(max_length=3)]
+
+    schema = strict_json_schema(Bounded)
+    flat = str(schema)
+    for keyword in ("maxLength", "pattern", "maxItems"):
+        assert keyword not in flat

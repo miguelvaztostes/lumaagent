@@ -135,7 +135,6 @@ class ResourceRepository(ScopedRepository):
             tags=dict(row.tags),
         )
 
-
     def find_by_external_identity(self, provider: str, external_id: str) -> Resource | None:
         row = self._session.scalar(
             select(ResourceRow).where(
@@ -326,6 +325,42 @@ class InvestigationRepository(ScopedRepository):
             updated_at=row.updated_at,
         )
 
+    def state_of(self, investigation_id: UUID) -> InvestigationState | None:
+        value = self._session.scalar(
+            select(InvestigationRow.state).where(
+                InvestigationRow.investigation_id == investigation_id,
+                InvestigationRow.tenant_id == self._tenant_id,
+            )
+        )
+        return InvestigationState(value) if value is not None else None
+
+    def transition(
+        self,
+        investigation_id: UUID,
+        target: InvestigationState,
+        *,
+        allowed_from: frozenset[InvestigationState],
+        at: datetime,
+        model_version: str | None = None,
+    ) -> bool:
+        """Compare-and-set: only moves when the stored state is one of ``allowed_from``.
+
+        A concurrent cancellation therefore wins over a worker that is still running.
+        """
+        values: dict[str, object] = {"state": target.value, "updated_at": at}
+        if model_version is not None:
+            values["model_version"] = model_version
+        result = self._session.execute(
+            update(InvestigationRow)
+            .where(
+                InvestigationRow.investigation_id == investigation_id,
+                InvestigationRow.tenant_id == self._tenant_id,
+                InvestigationRow.state.in_([state.value for state in allowed_from]),
+            )
+            .values(**values)
+        )
+        return bool(result.rowcount)  # type: ignore[attr-defined]
+
 
 class EvidenceRepository(ScopedRepository):
     def add(self, evidence: Evidence) -> None:
@@ -361,10 +396,7 @@ class EvidenceRepository(ScopedRepository):
         """Fetch only evidence that exists in this tenant; unknown ids are simply absent."""
         if not evidence_ids:
             return []
-        return [
-            evidence
-            for evidence in self._list(EvidenceRow.evidence_id.in_(evidence_ids))
-        ]
+        return [evidence for evidence in self._list(EvidenceRow.evidence_id.in_(evidence_ids))]
 
     def list_for_investigation(self, investigation_id: UUID) -> list[Evidence]:
         return self._list(EvidenceRow.investigation_id == investigation_id)
