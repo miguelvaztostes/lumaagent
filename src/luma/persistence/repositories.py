@@ -45,6 +45,7 @@ from luma.persistence.models import (
     IngestIntegrationRow,
     IngestNonceRow,
     InvestigationRow,
+    InvestigationTransitionRow,
     QueueJobRow,
     ResourceRow,
     TenantRow,
@@ -301,6 +302,53 @@ class InvestigationRepository(ScopedRepository):
             )
         )
         self._session.flush()
+        self._record(
+            investigation.investigation_id, investigation.state, "system", investigation.created_at
+        )
+
+    def _record(
+        self, investigation_id: UUID, state: InvestigationState, actor: str, at: datetime
+    ) -> None:
+        self._session.add(
+            InvestigationTransitionRow(
+                transition_id=uuid4(),
+                tenant_id=self._tenant_id,
+                investigation_id=investigation_id,
+                to_state=state.value,
+                actor=actor[:128],
+                at=at,
+            )
+        )
+        self._session.flush()
+
+    def list_recent(
+        self, *, state: InvestigationState | None = None, limit: int = 50
+    ) -> list[Investigation]:
+        statement = select(InvestigationRow.investigation_id).where(
+            InvestigationRow.tenant_id == self._tenant_id
+        )
+        if state is not None:
+            statement = statement.where(InvestigationRow.state == state.value)
+        ids = self._session.scalars(
+            statement.order_by(InvestigationRow.created_at.desc()).limit(limit)
+        ).all()
+        found = (self.get(investigation_id) for investigation_id in ids)
+        return [investigation for investigation in found if investigation is not None]
+
+    def transitions(self, investigation_id: UUID) -> list[tuple[InvestigationState, str, datetime]]:
+        rows = self._session.execute(
+            select(
+                InvestigationTransitionRow.to_state,
+                InvestigationTransitionRow.actor,
+                InvestigationTransitionRow.at,
+            )
+            .where(
+                InvestigationTransitionRow.tenant_id == self._tenant_id,
+                InvestigationTransitionRow.investigation_id == investigation_id,
+            )
+            .order_by(InvestigationTransitionRow.at)
+        ).all()
+        return [(InvestigationState(row[0]), row[1], row[2]) for row in rows]
 
     def get(self, investigation_id: UUID) -> Investigation | None:
         row = self._session.scalar(
@@ -342,6 +390,7 @@ class InvestigationRepository(ScopedRepository):
         allowed_from: frozenset[InvestigationState],
         at: datetime,
         model_version: str | None = None,
+        actor: str = "system",
     ) -> bool:
         """Compare-and-set: only moves when the stored state is one of ``allowed_from``.
 
@@ -359,7 +408,10 @@ class InvestigationRepository(ScopedRepository):
             )
             .values(**values)
         )
-        return bool(result.rowcount)  # type: ignore[attr-defined]
+        moved = bool(result.rowcount)  # type: ignore[attr-defined]
+        if moved:
+            self._record(investigation_id, target, actor, at)
+        return moved
 
 
 class EvidenceRepository(ScopedRepository):

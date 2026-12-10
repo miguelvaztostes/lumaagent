@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from luma.persistence import build_engine, build_session_factory
 
 TABLES = (
+    "investigation_feedback",
+    "investigation_transitions",
     "change_events",
     "topology_dependencies",
     "topology_service_resources",

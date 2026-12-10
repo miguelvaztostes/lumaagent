@@ -155,8 +155,17 @@ class PostgresInvestigationStore:
                 model_version=model_version,
             )
 
-    def request_cancel(self, tenant_id: UUID, investigation_id: UUID, at: datetime) -> bool:
-        return self.transition(tenant_id, investigation_id, InvestigationState.CANCELLED, at)
+    def request_cancel(
+        self, tenant_id: UUID, investigation_id: UUID, at: datetime, actor: str = "system"
+    ) -> bool:
+        with tenant_transaction(self._factory, tenant_id) as session:
+            return InvestigationRepository(session, tenant_id).transition(
+                investigation_id,
+                InvestigationState.CANCELLED,
+                allowed_from=sources_for(InvestigationState.CANCELLED),
+                at=at,
+                actor=actor,
+            )
 
     def latest_checkpoint(
         self, tenant_id: UUID, investigation_id: UUID
