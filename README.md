@@ -9,7 +9,7 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04 e Tool Broker/T05:
+Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04, Tool Broker/T05 e Zabbix/T06:
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -22,6 +22,8 @@ Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04 e Tool Broker/T05:
   atomica de evento, investigacao e job ([detalhes](docs/ingestion/webhooks.md)).
 - Connector Protocol com capacidades tipadas, Tool Broker deny-by-default, `PolicyDecision`
   versionada, auditoria sanitizada e conector mock ([detalhes](docs/tools/broker.md)).
+- Conector Zabbix 7.x/8.x read-only por tenant, com allowlist de metodos e token Bearer
+  ([detalhes](docs/connectors/zabbix.md)).
 - Sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
