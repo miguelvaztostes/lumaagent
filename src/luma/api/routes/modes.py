@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 from luma.api.routes.workspace import Caller, _raise
 from luma.automation import AutomationService, Procedure
 from luma.business import BusinessService
+from luma.delivery import DeliveryService
 from luma.discovery import DiscoveryResult, DiscoveryService, RepositorySnapshot
 from luma.modes import (
     CATALOG,
@@ -525,4 +526,75 @@ async def run_procedure(
 
     procedure: Procedure = await _call(parse)
     result: list[ArtifactVersion] = await _call(service.procedure, caller, session_id, procedure)
+    return result
+
+
+# -- CI/CD and infrastructure as code -----------------------------------------------------------
+
+
+def get_delivery(request: Request) -> DeliveryService:
+    service: DeliveryService | None = getattr(request.app.state, "delivery_service", None)
+    if service is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "delivery modes are not configured"
+        )
+    return service
+
+
+Delivery = Annotated[DeliveryService, Depends(get_delivery)]
+
+
+def _snapshot(body: dict[str, Any]) -> RepositorySnapshot:
+    return RepositorySnapshot.model_validate(body, strict=False)
+
+
+@router.post(
+    "/sessions/{session_id}/cicd/review", response_model=list[ArtifactVersion], status_code=201
+)
+async def run_pipeline_review(
+    session_id: UUID, body: dict[str, Any], caller: Caller, service: Delivery
+) -> list[ArtifactVersion]:
+    snapshot: RepositorySnapshot = await _call(_snapshot, body)
+    result: list[ArtifactVersion] = await _call(
+        service.review_pipelines, caller, session_id, snapshot
+    )
+    return result
+
+
+class PipelineBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    service_map_artifact_id: UUID
+
+
+@router.post(
+    "/sessions/{session_id}/cicd/pipeline", response_model=list[ArtifactVersion], status_code=201
+)
+async def run_pipeline(
+    session_id: UUID, body: PipelineBody, caller: Caller, service: Delivery
+) -> list[ArtifactVersion]:
+    result: list[ArtifactVersion] = await _call(
+        service.propose_pipeline, caller, session_id, body.service_map_artifact_id
+    )
+    return result
+
+
+@router.post(
+    "/sessions/{session_id}/iac/review", response_model=list[ArtifactVersion], status_code=201
+)
+async def run_iac_review(
+    session_id: UUID, body: dict[str, Any], caller: Caller, service: Delivery
+) -> list[ArtifactVersion]:
+    snapshot: RepositorySnapshot = await _call(_snapshot, body)
+    result: list[ArtifactVersion] = await _call(service.review_iac, caller, session_id, snapshot)
+    return result
+
+
+@router.post(
+    "/sessions/{session_id}/iac/baseline", response_model=list[ArtifactVersion], status_code=201
+)
+async def run_terraform_baseline(
+    session_id: UUID, caller: Caller, service: Delivery
+) -> list[ArtifactVersion]:
+    result: list[ArtifactVersion] = await _call(service.terraform_baseline, caller, session_id)
     return result
