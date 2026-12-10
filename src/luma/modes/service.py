@@ -199,6 +199,10 @@ class ModesService:
         self._factory = factory
         self._clock = clock
 
+    @property
+    def factory(self) -> sessionmaker[Session]:
+        return self._factory
+
     @staticmethod
     def _require(principal: Principal, role: Role) -> None:
         if not principal.has(role):
