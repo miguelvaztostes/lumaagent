@@ -9,7 +9,7 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01, dominio/T02 e persistencia/T03:
+Fundacao/T01, dominio/T02, persistencia/T03 e ingestao/T04:
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -18,6 +18,8 @@ Fundacao/T01, dominio/T02 e persistencia/T03:
 - Contratos estritos de Tenant, Resource, Event, Investigation, Evidence e Hypothesis.
 - Isolamento cross-tenant verificavel antes da persistencia.
 - PostgreSQL com Alembic, RLS forcado, repositores, fila duravel e checkpoints.
+- Webhook `POST /v1/ingest/{integration_id}` assinado por HMAC, com nonce, dedup e criacao
+  atomica de evento, investigacao e job ([detalhes](docs/ingestion/webhooks.md)).
 - Sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
@@ -54,6 +56,7 @@ A descricao completa esta em
 ```text
 src/luma/
   api/             HTTP e contratos de entrada/saida
+  ingestion/       Event Gateway: assinatura, schemas de origem, normalizacao e dedup
   domain/          entidades e regras sem dependencias externas
   orchestration/   estados, checkpoints, budgets e cancelamento
   policies/        autorizacao e decisoes deny-by-default

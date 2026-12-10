@@ -69,6 +69,12 @@ class EventRow(Base):
             "source_event_id",
             name="uq_events_source_identity",
         ),
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_events_tenant_investigation",
+            ondelete="SET NULL (investigation_id)",
+        ),
         Index("ix_events_tenant_occurred", "tenant_id", "occurred_at"),
     )
 
@@ -83,6 +89,7 @@ class EventRow(Base):
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     labels: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
+    investigation_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
 
 
 class InvestigationRow(Base):
@@ -229,3 +236,45 @@ class CheckpointRow(Base):
     sequence: Mapped[int] = mapped_column(Integer)
     state: Mapped[dict[str, object]] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class IngestIntegrationRow(Base):
+    __tablename__ = "ingest_integrations"
+    __table_args__ = (
+        UniqueConstraint(
+            "tenant_id",
+            "integration_id",
+            name="uq_ingest_integrations_tenant_integration",
+        ),
+    )
+
+    integration_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("tenants.tenant_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    source: Mapped[str] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(160))
+    secret_ref: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class IngestNonceRow(Base):
+    __tablename__ = "ingest_nonces"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "integration_id"],
+            ["ingest_integrations.tenant_id", "ingest_integrations.integration_id"],
+            name="fk_ingest_nonces_tenant_integration",
+            ondelete="CASCADE",
+        ),
+        Index("ix_ingest_nonces_received", "tenant_id", "received_at"),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    integration_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(128), primary_key=True)
+    body_sha256: Mapped[str] = mapped_column(String(64))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

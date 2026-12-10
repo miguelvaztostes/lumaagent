@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session, sessionmaker
 from luma.persistence import build_engine, build_session_factory
 
 TABLES = (
+    "ingest_nonces",
+    "ingest_integrations",
     "investigation_checkpoints",
     "investigation_jobs",
     "hypotheses",
