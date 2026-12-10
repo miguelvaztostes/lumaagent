@@ -9,7 +9,7 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 e dominio/T02:
+Fundacao/T01, dominio/T02 e persistencia/T03:
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -17,6 +17,7 @@ Fundacao/T01 e dominio/T02:
 - CI com lint, tipos e testes.
 - Contratos estritos de Tenant, Resource, Event, Investigation, Evidence e Hypothesis.
 - Isolamento cross-tenant verificavel antes da persistencia.
+- PostgreSQL com Alembic, RLS forcado, repositores, fila duravel e checkpoints.
 - Sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
@@ -75,8 +76,12 @@ Requer Python 3.12 ou superior.
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python -m pip install -e ".[dev]"
+docker compose -f deploy/compose.test.yml up -d
+$env:LUMA_TEST_MIGRATION_DATABASE_URL='postgresql+psycopg://postgres:postgres@localhost:55432/luma_test'
+$env:LUMA_TEST_DATABASE_URL='postgresql+psycopg://luma_test_app:luma_test_only@localhost:55432/luma_test'
+.\.venv\Scripts\python scripts/prepare_test_database.py
 .\.venv\Scripts\python -m ruff check .
-.\.venv\Scripts\python -m mypy src tests
+.\.venv\Scripts\python -m mypy src tests scripts
 .\.venv\Scripts\python -m pytest
 .\.venv\Scripts\python -m uvicorn luma.main:app --reload
 ```

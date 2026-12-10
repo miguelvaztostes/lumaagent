@@ -14,6 +14,7 @@ def test_agent_boundaries_are_explicit_packages() -> None:
         "models",
         "orchestration",
         "policies",
+        "persistence",
         "tools",
         "workers",
     }

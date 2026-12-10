@@ -1,0 +1,231 @@
+"""SQLAlchemy rows. Domain behavior remains in ``luma.domain``."""
+
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import (
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class TenantRow(Base):
+    __tablename__ = "tenants"
+
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    slug: Mapped[str] = mapped_column(String(63), unique=True)
+    name: Mapped[str] = mapped_column(String(160))
+    policy_version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(32))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ResourceRow(Base):
+    __tablename__ = "resources"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "resource_id", name="uq_resources_tenant_resource"),
+    )
+
+    resource_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("tenants.tenant_id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    provider: Mapped[str] = mapped_column(String(32))
+    external_id: Mapped[str] = mapped_column(String(256))
+    name: Mapped[str] = mapped_column(String(160))
+    environment: Mapped[str] = mapped_column(String(32))
+    owner: Mapped[str | None] = mapped_column(String(160))
+    criticality: Mapped[str] = mapped_column(String(32))
+    tags: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
+
+
+class EventRow(Base):
+    __tablename__ = "events"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "resource_id"],
+            ["resources.tenant_id", "resources.resource_id"],
+            name="fk_events_tenant_resource",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "source",
+            "source_event_id",
+            name="uq_events_source_identity",
+        ),
+        Index("ix_events_tenant_occurred", "tenant_id", "occurred_at"),
+    )
+
+    event_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    source: Mapped[str] = mapped_column(String(32))
+    source_event_id: Mapped[str] = mapped_column(String(256))
+    resource_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    severity: Mapped[str] = mapped_column(String(32))
+    state: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(512))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    labels: Mapped[dict[str, str]] = mapped_column(JSONB, default=dict)
+
+
+class InvestigationRow(Base):
+    __tablename__ = "investigations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "resource_id"],
+            ["resources.tenant_id", "resources.resource_id"],
+            name="fk_investigations_tenant_resource",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "investigation_id",
+            name="uq_investigations_tenant_investigation",
+        ),
+        Index("ix_investigations_tenant_state", "tenant_id", "state"),
+    )
+
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    incident_id: Mapped[str | None] = mapped_column(String(256))
+    resource_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(32))
+    policy_snapshot: Mapped[str] = mapped_column(String(128))
+    deadline: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    model_version: Mapped[str | None] = mapped_column(String(128))
+    budget: Mapped[dict[str, object]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class EvidenceRow(Base):
+    __tablename__ = "evidence"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "resource_id"],
+            ["resources.tenant_id", "resources.resource_id"],
+            name="fk_evidence_tenant_resource",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_evidence_tenant_investigation",
+            ondelete="CASCADE",
+        ),
+        Index("ix_evidence_tenant_investigation", "tenant_id", "investigation_id"),
+    )
+
+    evidence_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    resource_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    source: Mapped[str] = mapped_column(String(32))
+    query_fingerprint: Mapped[str] = mapped_column(String(64))
+    interval_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    interval_end: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    retrieved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    result_hash: Mapped[str] = mapped_column(String(64))
+    quality: Mapped[str] = mapped_column(String(32))
+    redaction: Mapped[str] = mapped_column(String(32))
+    sensitivity: Mapped[str] = mapped_column(String(32))
+    source_ref: Mapped[str] = mapped_column(String(512))
+    summary: Mapped[str] = mapped_column(Text)
+    unit: Mapped[str | None] = mapped_column(String(64))
+
+
+class HypothesisRow(Base):
+    __tablename__ = "hypotheses"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_hypotheses_tenant_investigation",
+            ondelete="CASCADE",
+        ),
+        Index("ix_hypotheses_tenant_investigation", "tenant_id", "investigation_id"),
+    )
+
+    hypothesis_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    claim: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(32))
+    confidence: Mapped[str] = mapped_column(String(32))
+    supports: Mapped[list[UUID]] = mapped_column(ARRAY(PG_UUID(as_uuid=True)), default=list)
+    refutes: Mapped[list[UUID]] = mapped_column(ARRAY(PG_UUID(as_uuid=True)), default=list)
+    missing: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
+    reasoning_summary: Mapped[str] = mapped_column(Text)
+
+
+class QueueJobRow(Base):
+    __tablename__ = "investigation_jobs"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_jobs_tenant_investigation",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("tenant_id", "investigation_id", name="uq_jobs_investigation"),
+        Index("ix_jobs_claim", "tenant_id", "state", "available_at"),
+    )
+
+    job_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    state: Mapped[str] = mapped_column(String(32))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    lease_owner: Mapped[str | None] = mapped_column(String(128))
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class CheckpointRow(Base):
+    __tablename__ = "investigation_checkpoints"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "investigation_id"],
+            ["investigations.tenant_id", "investigations.investigation_id"],
+            name="fk_checkpoints_tenant_investigation",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint(
+            "tenant_id",
+            "investigation_id",
+            "sequence",
+            name="uq_checkpoints_sequence",
+        ),
+        Index(
+            "ix_checkpoints_latest",
+            "tenant_id",
+            "investigation_id",
+            "sequence",
+        ),
+    )
+
+    checkpoint_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    investigation_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer)
+    state: Mapped[dict[str, object]] = mapped_column(JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

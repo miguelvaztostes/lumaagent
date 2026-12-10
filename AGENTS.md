@@ -39,7 +39,7 @@ padrao. O desenvolvimento usa apenas fixtures, mocks e ambientes de laboratorio 
 
 ```powershell
 .\.venv\Scripts\python -m ruff check .
-.\.venv\Scripts\python -m mypy src tests
+.\.venv\Scripts\python -m mypy src tests scripts
 .\.venv\Scripts\python -m pytest
 ```
 

@@ -12,6 +12,20 @@ jobs:
   quality:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: luma_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d luma_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -23,6 +37,14 @@ jobs:
       - name: Lint
         run: python -m ruff check .
       - name: Types
-        run: python -m mypy src tests
+        run: python -m mypy src tests scripts
+      - name: Prepare isolated PostgreSQL
+        env:
+          LUMA_TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/luma_test
+          LUMA_TEST_DATABASE_URL: postgresql+psycopg://luma_test_app:luma_test_only@localhost:5432/luma_test
+        run: python scripts/prepare_test_database.py
       - name: Tests
+        env:
+          LUMA_TEST_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/luma_test
+          LUMA_TEST_DATABASE_URL: postgresql+psycopg://luma_test_app:luma_test_only@localhost:5432/luma_test
         run: python -m pytest
