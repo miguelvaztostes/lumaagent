@@ -1,5 +1,6 @@
 """Modes API: catalog, work sessions, versioned artifacts with review, maturity trail."""
 
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
 
@@ -26,6 +27,7 @@ from luma.modes import (
     WorkSession,
 )
 from luma.observability import ObservabilityService, Thresholds
+from luma.slo import Backtest, Sample, SloService, SloTargets, backtest
 from luma.workspace import WorkspaceError
 
 router = APIRouter(prefix="/v1", tags=["modes"])
@@ -312,3 +314,92 @@ async def run_observability(
         service.generate, caller, session_id, body.service_map_artifact_id, thresholds
     )
     return result
+
+
+# -- SLO and availability ---------------------------------------------------------------------
+
+
+def get_slo(request: Request) -> SloService:
+    service: SloService | None = getattr(request.app.state, "slo_service", None)
+    if service is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "slo mode is not configured")
+    return service
+
+
+class SloBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    journey_map_artifact_id: UUID
+    availability: Annotated[float, Field(gt=0.5, lt=1)] = 0.995
+    latency: Annotated[float, Field(gt=0.5, lt=1)] = 0.99
+    latency_threshold_seconds: Annotated[float, Field(gt=0, le=60)] = 0.5
+    window_days: Annotated[int, Field(ge=7, le=90)] = 30
+
+
+@router.post("/sessions/{session_id}/slo", response_model=list[ArtifactVersion], status_code=201)
+async def run_slo(
+    session_id: UUID,
+    body: SloBody,
+    caller: Caller,
+    service: Annotated[SloService, Depends(get_slo)],
+) -> list[ArtifactVersion]:
+    targets = SloTargets(
+        body.availability, body.latency, body.latency_threshold_seconds, body.window_days
+    )
+    result: list[ArtifactVersion] = await _call(
+        service.generate, caller, session_id, body.journey_map_artifact_id, targets
+    )
+    return result
+
+
+class SampleBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    at: datetime
+    good: Annotated[float, Field(ge=0)]
+    total: Annotated[float, Field(ge=0)]
+
+
+class BacktestBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    target: Annotated[float, Field(gt=0.5, lt=1)]
+    samples: Annotated[list[SampleBody], Field(min_length=1, max_length=50_000)]
+
+
+class FiringView(BaseModel):
+    at: datetime
+    severity: str
+    factor: float
+
+
+class BacktestView(BaseModel):
+    sli: float | None
+    target: float
+    budget_remaining: float | None
+    bad_events: float
+    valid_events: float
+    first_page: datetime | None
+    samples_without_data: int
+    firings: list[FiringView]
+
+
+@router.post("/slo/backtest", response_model=BacktestView)
+async def run_backtest(body: BacktestBody, _: Caller) -> BacktestView:
+    def compute() -> Backtest:
+        try:
+            return backtest([Sample(s.at, s.good, s.total) for s in body.samples], body.target)
+        except ValueError as error:
+            raise InvalidArtifact(str(error)) from None
+
+    result: Backtest = await _call(compute)
+    return BacktestView(
+        sli=result.sli,
+        target=result.target,
+        budget_remaining=result.budget_remaining,
+        bad_events=result.bad_events,
+        valid_events=result.valid_events,
+        first_page=result.first_page,
+        samples_without_data=result.samples_without_data,
+        firings=[FiringView(at=f.at, severity=f.severity, factor=f.factor) for f in result.firings],
+    )
