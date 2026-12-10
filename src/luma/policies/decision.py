@@ -34,6 +34,7 @@ class DenyReason(StrEnum):
     WINDOW_TOO_LARGE = "window_too_large"
     NO_CONNECTOR = "no_connector"
     SENSITIVITY_NOT_ALLOWED = "sensitivity_not_allowed"
+    TENANT_QUOTA_EXCEEDED = "tenant_quota_exceeded"
 
 
 class PolicyDecision(DomainModel):

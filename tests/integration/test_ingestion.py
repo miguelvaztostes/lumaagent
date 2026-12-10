@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from statistics import quantiles
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -294,9 +297,7 @@ def test_redelivery_and_exact_replay_return_the_original_without_new_effects(
     first = harness.post(ZABBIX_A, zabbix(), nonce="nonce-original-000001")
     redelivered = harness.post(ZABBIX_A, zabbix(), nonce="nonce-redelivery-0001")
     harness.clock.now = NOW + timedelta(seconds=30)
-    replayed = harness.post(
-        ZABBIX_A, zabbix(), nonce="nonce-original-000001", timestamp=NOW
-    )
+    replayed = harness.post(ZABBIX_A, zabbix(), nonce="nonce-original-000001", timestamp=NOW)
 
     original = first.json()["events"][0]
     for response in (redelivered, replayed):
@@ -518,3 +519,42 @@ def test_endpoint_guards_content_type_and_size(harness: Harness) -> None:
     assert wrong_type.status_code == 415
     assert too_large.status_code == 413
     assert_nothing_persisted(harness)
+
+
+# -- T18: alert storm with retries -----------------------------------------------------
+
+DISTINCT_EVENTS = 40
+DELIVERIES_PER_EVENT = 3
+WORKERS = 8
+P95_BUDGET_SECONDS = 1.0
+
+
+def test_alert_storm_with_retries_is_deduplicated_and_fast(harness: Harness) -> None:
+    ts = str(int(NOW.timestamp()))
+    jobs: list[tuple[int, int]] = [
+        (event, attempt)
+        for attempt in range(DELIVERIES_PER_EVENT)
+        for event in range(DISTINCT_EVENTS)
+    ]
+
+    def deliver(item: tuple[int, int]) -> tuple[float, bool]:
+        event, attempt = item
+        body = json.dumps(zabbix(event_id=str(10_000 + event), name=f"storm {event}")).encode()
+        nonce = f"nonce-storm-{event:05d}-{attempt:02d}"
+        request = SignedRequest(ts, nonce, sign(b"a" * 40, ts, nonce, body), body)
+        started = time.perf_counter()
+        result = harness.service.ingest(ZABBIX_A, request)
+        return time.perf_counter() - started, result.events[0].duplicate
+
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        results = list(pool.map(deliver, jobs))
+
+    latencies = [elapsed for elapsed, _ in results]
+    duplicates = sum(1 for _, duplicate in results if duplicate)
+    assert duplicates == DISTINCT_EVENTS * (DELIVERIES_PER_EVENT - 1)
+    assert harness.count(TENANT_A, EventRow) == DISTINCT_EVENTS
+    investigations = harness.count(TENANT_A, InvestigationRow)
+    assert 1 <= investigations <= DISTINCT_EVENTS
+    assert harness.count(TENANT_A, QueueJobRow) == investigations
+    p95 = quantiles(latencies, n=20)[-1]
+    assert p95 < P95_BUDGET_SECONDS, f"p95 {p95:.3f}s over budget"
