@@ -9,8 +9,8 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 a Gateway/T13 (dominio, persistencia, ingestao, Tool Broker, conectores,
-evidencias, modelos, investigador, revisor, runbooks, gateway):
+Fundacao/T01 a Topologia/T14 (dominio, persistencia, ingestao, Tool Broker, conectores,
+evidencias, modelos, investigador, revisor, runbooks, gateway, topologia):
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -42,6 +42,8 @@ evidencias, modelos, investigador, revisor, runbooks, gateway):
 - Gateway de diagnostico: checks aprovados sobre `/proc`, mTLS TLS 1.3, requisicoes assinadas com
   nonce e validade curta; replay, alvo indevido e shell livre negados
   ([detalhes](docs/gateway/protocol.md)).
+- Catalogo de servicos, dependencias com origem e validade, grafo limitado ao tenant e eventos de
+  mudanca idempotentes ([detalhes](docs/topology/catalog.md)).
 - CI sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios

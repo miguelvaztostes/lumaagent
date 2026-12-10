@@ -309,3 +309,62 @@ class KnowledgeRunbookRow(Base):
     valid_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TopologyServiceRow(Base):
+    __tablename__ = "topology_services"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "service_id", name="uq_topology_services_tenant_id"),
+        UniqueConstraint("tenant_id", "name", name="uq_topology_services_tenant_name"),
+    )
+
+    service_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    owner: Mapped[str | None] = mapped_column(String(160))
+    criticality: Mapped[str] = mapped_column(String(16), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class TopologyLinkRow(Base):
+    __tablename__ = "topology_service_resources"
+
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    service_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    resource_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False)
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TopologyDependencyRow(Base):
+    __tablename__ = "topology_dependencies"
+
+    dependency_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    from_service_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    to_service_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    origin: Mapped[str] = mapped_column(String(16), nullable=False)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ChangeEventRow(Base):
+    __tablename__ = "change_events"
+
+    change_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False
+    )
+    source: Mapped[str] = mapped_column(String(32), nullable=False)
+    source_change_id: Mapped[str] = mapped_column(String(256), nullable=False)
+    service_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    resource_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(512), nullable=False)
+    author: Mapped[str | None] = mapped_column(String(160))
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
