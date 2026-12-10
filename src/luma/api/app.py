@@ -17,6 +17,7 @@ from luma.discovery import DiscoveryService
 from luma.ingestion import EnvSecretResolver, IngestionService
 from luma.modes import ModesService
 from luma.observability import ObservabilityService
+from luma.postmortem import PostmortemService
 from luma.slo import SloService
 from luma.workspace import WorkspaceService
 
@@ -106,6 +107,7 @@ def create_app(
     discovery_service: DiscoveryService | None = None,
     observability_service: ObservabilityService | None = None,
     slo_service: SloService | None = None,
+    postmortem_service: PostmortemService | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -126,6 +128,10 @@ def create_app(
         ObservabilityService(modes) if modes is not None else None
     )
     application.state.slo_service = slo_service or (SloService(modes) if modes else None)
+    workspace = application.state.workspace_service
+    application.state.postmortem_service = postmortem_service or (
+        PostmortemService(modes, workspace) if modes and workspace else None
+    )
     application.include_router(system_router)
     application.include_router(ingest_router)
     application.include_router(workspace_router)

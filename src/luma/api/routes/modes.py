@@ -27,6 +27,7 @@ from luma.modes import (
     WorkSession,
 )
 from luma.observability import ObservabilityService, Thresholds
+from luma.postmortem import PostmortemService
 from luma.slo import Backtest, Sample, SloService, SloTargets, backtest
 from luma.workspace import WorkspaceError
 
@@ -403,3 +404,36 @@ async def run_backtest(body: BacktestBody, _: Caller) -> BacktestView:
         samples_without_data=result.samples_without_data,
         firings=[FiringView(at=f.at, severity=f.severity, factor=f.factor) for f in result.firings],
     )
+
+
+# -- postmortem --------------------------------------------------------------------------------
+
+
+def get_postmortem(request: Request) -> PostmortemService:
+    service: PostmortemService | None = getattr(request.app.state, "postmortem_service", None)
+    if service is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "postmortem mode is not configured"
+        )
+    return service
+
+
+class PostmortemBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    investigation_id: UUID
+
+
+@router.post(
+    "/sessions/{session_id}/postmortem", response_model=list[ArtifactVersion], status_code=201
+)
+async def run_postmortem(
+    session_id: UUID,
+    body: PostmortemBody,
+    caller: Caller,
+    service: Annotated[PostmortemService, Depends(get_postmortem)],
+) -> list[ArtifactVersion]:
+    result: list[ArtifactVersion] = await _call(
+        service.generate, caller, session_id, body.investigation_id
+    )
+    return result
