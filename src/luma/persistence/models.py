@@ -411,3 +411,96 @@ class InvestigationFeedbackRow(Base):
     action_taken: Mapped[str | None] = mapped_column(String(2000))
     outcome: Mapped[str] = mapped_column(String(32))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+# -- T20: modes, work sessions, versioned artifacts and the maturity trail -------------------
+
+
+class WorkSessionRow(Base):
+    __tablename__ = "work_sessions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "session_id", name="uq_work_sessions_tenant_id"),
+        Index("ix_work_sessions_tenant_created", "tenant_id", "created_at"),
+    )
+
+    session_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(
+        PG_UUID(as_uuid=True), ForeignKey("tenants.tenant_id", ondelete="CASCADE"), nullable=False
+    )
+    mode: Mapped[str] = mapped_column(String(32))
+    title: Mapped[str] = mapped_column(String(160))
+    service_id: Mapped[UUID | None] = mapped_column(PG_UUID(as_uuid=True))
+    state: Mapped[str] = mapped_column(String(16))
+    created_by: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ArtifactRow(Base):
+    __tablename__ = "artifacts"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "artifact_id", name="uq_artifacts_tenant_id"),
+        UniqueConstraint("tenant_id", "session_id", "name", name="uq_artifacts_session_name"),
+        ForeignKeyConstraint(
+            ["tenant_id", "session_id"],
+            ["work_sessions.tenant_id", "work_sessions.session_id"],
+            name="fk_artifacts_session",
+            ondelete="CASCADE",
+        ),
+    )
+
+    artifact_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    session_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    kind: Mapped[str] = mapped_column(String(48))
+    name: Mapped[str] = mapped_column(String(160))
+    media_type: Mapped[str] = mapped_column(String(48))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ArtifactVersionRow(Base):
+    __tablename__ = "artifact_versions"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "artifact_id", "version", name="uq_artifact_versions"),
+        ForeignKeyConstraint(
+            ["tenant_id", "artifact_id"],
+            ["artifacts.tenant_id", "artifacts.artifact_id"],
+            name="fk_artifact_versions_artifact",
+            ondelete="CASCADE",
+        ),
+    )
+
+    version_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    artifact_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), nullable=False)
+    version: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    sha256: Mapped[str] = mapped_column(String(64))
+    sources: Mapped[list[str]] = mapped_column(JSONB)
+    gaps: Mapped[list[str]] = mapped_column(JSONB)
+    author: Mapped[str] = mapped_column(String(128))
+    status: Mapped[str] = mapped_column(String(16))
+    reviewed_by: Mapped[str | None] = mapped_column(String(128))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    review_note: Mapped[str | None] = mapped_column(String(2000))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class MaturityStageRow(Base):
+    __tablename__ = "maturity_stages"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "service_id"],
+            ["topology_services.tenant_id", "topology_services.service_id"],
+            name="fk_maturity_service",
+            ondelete="CASCADE",
+        ),
+    )
+
+    tenant_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    service_id: Mapped[UUID] = mapped_column(PG_UUID(as_uuid=True), primary_key=True)
+    stage: Mapped[str] = mapped_column(String(32), primary_key=True)
+    status: Mapped[str] = mapped_column(String(16))
+    note: Mapped[str | None] = mapped_column(String(2000))
+    evidence: Mapped[list[str]] = mapped_column(JSONB)
+    updated_by: Mapped[str] = mapped_column(String(128))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

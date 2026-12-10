@@ -15,6 +15,7 @@ def test_agent_boundaries_are_explicit_packages() -> None:
         "knowledge",
         "mcp",
         "models",
+        "modes",
         "orchestration",
         "policies",
         "persistence",

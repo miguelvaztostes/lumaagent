@@ -10,6 +10,10 @@ from sqlalchemy.orm import Session, sessionmaker
 from luma.persistence import build_engine, build_session_factory
 
 TABLES = (
+    "maturity_stages",
+    "artifact_versions",
+    "artifacts",
+    "work_sessions",
     "investigation_feedback",
     "investigation_transitions",
     "change_events",

@@ -9,10 +9,12 @@ from fastapi import FastAPI
 from luma import __version__
 from luma.api.auth import Authenticator, TokenRegistry
 from luma.api.routes.ingest import router as ingest_router
+from luma.api.routes.modes import router as modes_router
 from luma.api.routes.system import router as system_router
 from luma.api.routes.workspace import router as workspace_router
 from luma.api.ui import router as ui_router
 from luma.ingestion import EnvSecretResolver, IngestionService
+from luma.modes import ModesService
 from luma.workspace import WorkspaceService
 
 
@@ -36,6 +38,15 @@ def _workspace_from_environment() -> WorkspaceService | None:
 
 
 LOGGER = logging.getLogger("luma.api")
+
+
+def _modes_from_environment() -> ModesService | None:
+    database_url = os.getenv("LUMA_DATABASE_URL")
+    if not database_url:
+        return None
+    from luma.persistence import build_engine, build_session_factory
+
+    return ModesService(build_session_factory(build_engine(database_url)))
 
 
 def _readiness_from_environment() -> Callable[[], bool] | None:
@@ -66,6 +77,7 @@ def create_app(
     workspace_service: WorkspaceService | None = None,
     authenticator: Authenticator | None = None,
     readiness: Callable[[], bool] | None = None,
+    modes_service: ModesService | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -77,9 +89,11 @@ def create_app(
     application.state.workspace_service = workspace_service or _workspace_from_environment()
     application.state.authenticator = authenticator or TokenRegistry.from_environment()
     application.state.readiness = readiness or _readiness_from_environment()
+    application.state.modes_service = modes_service or _modes_from_environment()
     application.include_router(system_router)
     application.include_router(ingest_router)
     application.include_router(workspace_router)
+    application.include_router(modes_router)
     application.include_router(ui_router)
     return application
 
