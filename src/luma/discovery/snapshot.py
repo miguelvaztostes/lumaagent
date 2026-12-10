@@ -121,12 +121,16 @@ def is_interesting(path: str) -> bool:
 
 
 class SnapshotFile(DomainModel):
+    # Keep content byte-exact so reviews report the real line numbers.
+    model_config = DomainModel.model_config | {"str_strip_whitespace": False}
+
     path: Annotated[str, Field(min_length=1, max_length=400)]
     content: Annotated[str, Field(max_length=MAX_FILE_BYTES)]
 
     @field_validator("path")
     @classmethod
     def _relative_and_clean(cls, value: str) -> str:
+        value = value.strip()
         pure = PurePosixPath(value)
         if pure.is_absolute() or ".." in pure.parts or "\\" in value or value.startswith("~"):
             raise ValueError("path must be relative and inside the repository")

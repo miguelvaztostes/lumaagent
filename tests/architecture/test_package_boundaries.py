@@ -10,6 +10,7 @@ def test_agent_boundaries_are_explicit_packages() -> None:
         "automation",
         "business",
         "connectors",
+        "delivery",
         "discovery",
         "domain",
         "evidence",

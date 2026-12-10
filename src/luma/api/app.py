@@ -15,6 +15,7 @@ from luma.api.routes.workspace import router as workspace_router
 from luma.api.ui import router as ui_router
 from luma.automation import AutomationService
 from luma.business import BusinessService
+from luma.delivery import DeliveryService
 from luma.discovery import DiscoveryService
 from luma.ingestion import EnvSecretResolver, IngestionService
 from luma.modes import ModesService
@@ -112,6 +113,7 @@ def create_app(
     postmortem_service: PostmortemService | None = None,
     business_service: BusinessService | None = None,
     automation_service: AutomationService | None = None,
+    delivery_service: DeliveryService | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -137,6 +139,9 @@ def create_app(
     )
     application.state.automation_service = automation_service or (
         AutomationService(modes.factory, modes) if modes else None
+    )
+    application.state.delivery_service = delivery_service or (
+        DeliveryService(modes) if modes else None
     )
     workspace = application.state.workspace_service
     application.state.postmortem_service = postmortem_service or (
