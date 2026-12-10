@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from luma.api.routes.workspace import Caller, _raise
+from luma.discovery import DiscoveryResult, DiscoveryService, RepositorySnapshot
 from luma.modes import (
     CATALOG,
     MEDIA_TYPES,
@@ -224,3 +225,52 @@ async def set_stage(
         evidence=body.evidence,
     )
     return result
+
+
+# -- discovery ---------------------------------------------------------------------------------
+
+
+def get_discovery(request: Request) -> DiscoveryService:
+    service: DiscoveryService | None = getattr(request.app.state, "discovery_service", None)
+    if service is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "discovery is not configured")
+    return service
+
+
+Discovery = Annotated[DiscoveryService, Depends(get_discovery)]
+
+
+class DiscoveryView(BaseModel):
+    service_map: ArtifactVersion
+    journey_map: ArtifactVersion
+    gaps: list[str]
+    model_used: bool
+
+
+@router.post("/sessions/{session_id}/discovery", response_model=DiscoveryView, status_code=201)
+async def run_discovery(
+    session_id: UUID, body: dict[str, Any], caller: Caller, discovery: Discovery
+) -> DiscoveryView:
+    def parse() -> RepositorySnapshot:
+        return RepositorySnapshot.model_validate(body, strict=False)
+
+    snapshot: RepositorySnapshot = await _call(parse)
+    result: DiscoveryResult = await _call(discovery.run, caller, session_id, snapshot)
+    return DiscoveryView(
+        service_map=result.service_map,
+        journey_map=result.journey_map,
+        gaps=list(result.gaps),
+        model_used=result.model_used,
+    )
+
+
+class ImportedServices(BaseModel):
+    created: list[str]
+
+
+@router.post("/artifacts/{artifact_id}/import-services", response_model=ImportedServices)
+async def import_services(
+    artifact_id: UUID, caller: Caller, discovery: Discovery
+) -> ImportedServices:
+    created: list[str] = await _call(discovery.import_services, caller, artifact_id)
+    return ImportedServices(created=created)

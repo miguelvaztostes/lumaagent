@@ -13,6 +13,7 @@ from luma.api.routes.modes import router as modes_router
 from luma.api.routes.system import router as system_router
 from luma.api.routes.workspace import router as workspace_router
 from luma.api.ui import router as ui_router
+from luma.discovery import DiscoveryService
 from luma.ingestion import EnvSecretResolver, IngestionService
 from luma.modes import ModesService
 from luma.workspace import WorkspaceService
@@ -49,6 +50,28 @@ def _modes_from_environment() -> ModesService | None:
     return ModesService(build_session_factory(build_engine(database_url)))
 
 
+def _discovery_from_environment(modes: ModesService | None) -> DiscoveryService | None:
+    database_url = os.getenv("LUMA_DATABASE_URL")
+    if not database_url or modes is None:
+        return None
+    from luma.models import GuardedModelClient, ModelProvider, ModelSettings, build_model_client
+    from luma.persistence import build_engine, build_session_factory
+    from luma.runtime.sinks import LoggingTraceSink
+
+    settings = ModelSettings.from_env()
+    model = None
+    if settings.provider is not ModelProvider.FAKE:
+        try:
+            model = GuardedModelClient(
+                build_model_client(settings),
+                traces=LoggingTraceSink(),
+                timeout_seconds=settings.timeout_seconds,
+            )
+        except (ValueError, ImportError) as error:  # discovery still works by rules alone
+            LOGGER.warning("discovery without model: %s", type(error).__name__)
+    return DiscoveryService(build_session_factory(build_engine(database_url)), modes, model=model)
+
+
 def _readiness_from_environment() -> Callable[[], bool] | None:
     database_url = os.getenv("LUMA_DATABASE_URL")
     if not database_url:
@@ -78,6 +101,7 @@ def create_app(
     authenticator: Authenticator | None = None,
     readiness: Callable[[], bool] | None = None,
     modes_service: ModesService | None = None,
+    discovery_service: DiscoveryService | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -90,6 +114,9 @@ def create_app(
     application.state.authenticator = authenticator or TokenRegistry.from_environment()
     application.state.readiness = readiness or _readiness_from_environment()
     application.state.modes_service = modes_service or _modes_from_environment()
+    application.state.discovery_service = discovery_service or _discovery_from_environment(
+        application.state.modes_service
+    )
     application.include_router(system_router)
     application.include_router(ingest_router)
     application.include_router(workspace_router)
