@@ -103,6 +103,11 @@ evals/             fixtures, ground truth e regressao do agente
 tests/             unitarios, arquitetura, contrato, integracao e seguranca
 ```
 
+## Laboratorio com dados reais
+
+Para testar ponta a ponta com um Zabbix 7 de verdade numa VM de teste, siga
+[docs/lab/runbook.md](docs/lab/runbook.md) (`deploy/lab/up.sh`).
+
 ## Desenvolvimento local
 
 Requer Python 3.12 ou superior.

@@ -11,6 +11,7 @@ import hmac
 import json
 import os
 from collections.abc import Iterable
+from pathlib import Path
 from typing import Annotated, Protocol
 from uuid import UUID
 
@@ -38,6 +39,15 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def grant_for(token: str, tenant_id: UUID, subject: str, roles: Iterable[Role]) -> TokenGrant:
+    """Build a grant from a token without keeping the token itself."""
+    if not MIN_TOKEN_LENGTH <= len(token) <= MAX_TOKEN_LENGTH or not token.isprintable():
+        raise ValueError("token must be 32 to 512 printable characters")
+    return TokenGrant(
+        sha256=token_digest(token), tenant_id=tenant_id, subject=subject, roles=frozenset(roles)
+    )
+
+
 class TokenRegistry:
     def __init__(self, grants: Iterable[TokenGrant]) -> None:
         self._grants = tuple(grants)
@@ -56,7 +66,11 @@ class TokenRegistry:
 
     @classmethod
     def from_environment(cls, variable: str = "LUMA_API_TOKENS") -> "TokenRegistry | None":
+        """Grants from ``LUMA_API_TOKENS`` (JSON) or the file named by ``LUMA_API_TOKENS_FILE``."""
         raw = os.getenv(variable)
+        path = os.getenv(f"{variable}_FILE")
+        if not raw and path:
+            raw = Path(path).read_text(encoding="utf-8")
         if not raw:
             return None
         data = json.loads(raw)
