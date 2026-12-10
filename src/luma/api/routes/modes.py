@@ -10,6 +10,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from luma.api.routes.workspace import Caller, _raise
+from luma.business import BusinessService
 from luma.discovery import DiscoveryResult, DiscoveryService, RepositorySnapshot
 from luma.modes import (
     CATALOG,
@@ -435,5 +436,43 @@ async def run_postmortem(
 ) -> list[ArtifactVersion]:
     result: list[ArtifactVersion] = await _call(
         service.generate, caller, session_id, body.investigation_id
+    )
+    return result
+
+
+# -- business observability --------------------------------------------------------------------
+
+
+def get_business(request: Request) -> BusinessService:
+    service: BusinessService | None = getattr(request.app.state, "business_service", None)
+    if service is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "business observability mode is not configured"
+        )
+    return service
+
+
+class BusinessBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    journey_map_artifact_id: UUID
+    slo_spec_artifact_id: UUID | None = None
+
+
+@router.post(
+    "/sessions/{session_id}/business", response_model=list[ArtifactVersion], status_code=201
+)
+async def run_business(
+    session_id: UUID,
+    body: BusinessBody,
+    caller: Caller,
+    service: Annotated[BusinessService, Depends(get_business)],
+) -> list[ArtifactVersion]:
+    result: list[ArtifactVersion] = await _call(
+        service.generate,
+        caller,
+        session_id,
+        body.journey_map_artifact_id,
+        body.slo_spec_artifact_id,
     )
     return result
