@@ -9,7 +9,7 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04, Tool Broker/T05 e Zabbix/T06:
+Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04, Tool Broker/T05, Zabbix/T06 e Prometheus/T07:
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -24,6 +24,8 @@ Fundacao/T01, dominio/T02, persistencia/T03, ingestao/T04, Tool Broker/T05 e Zab
   versionada, auditoria sanitizada e conector mock ([detalhes](docs/tools/broker.md)).
 - Conector Zabbix 7.x/8.x read-only por tenant, com allowlist de metodos e token Bearer
   ([detalhes](docs/connectors/zabbix.md)).
+- Conector Prometheus 2.x/3.x read-only com PromQL apenas de templates do servidor, no mesmo
+  contrato do Zabbix ([detalhes](docs/connectors/prometheus.md)).
 - Sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
