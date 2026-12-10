@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -71,3 +72,19 @@ def test_runtime_assembles_from_lab_config(
     )
     assert runtime.tenant_ids == (UUID("5b0c7a1e-0000-4000-8000-00000000a001"),)
     assert runtime.investigator is not None
+
+
+def test_readiness_probe_checks_the_database(
+    database: tuple[Engine, sessionmaker[Session], str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from luma.api.app import _readiness_from_environment
+
+    _, _, url = database
+    monkeypatch.setenv("LUMA_DATABASE_URL", url)
+    probe = _readiness_from_environment()
+    assert probe is not None and probe() is True
+    monkeypatch.setenv("LUMA_DATABASE_URL", "postgresql+psycopg://nobody:nothing@127.0.0.1:1/none")
+    broken = _readiness_from_environment()
+    assert broken is not None and broken() is False
+    monkeypatch.delenv("LUMA_DATABASE_URL")
+    assert _readiness_from_environment() is None

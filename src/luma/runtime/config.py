@@ -40,9 +40,22 @@ class PolicyConfig(DomainModel):
         return value
 
 
+class FeatureFlags(DomainModel):
+    """Per-tenant switches an operator flips without a deploy.
+
+    ``investigate``: the worker runs this tenant's queue (off = jobs wait, nothing is lost).
+    ``shadow``: Luma never writes to systems outside itself for this tenant (tickets, chat,
+    remediation). Every outbound feature must check it; the pilot starts in shadow.
+    """
+
+    investigate: bool = True
+    shadow: bool = True
+
+
 class TenantConfig(DomainModel):
     tenant_id: UUID
     policy: PolicyConfig = Field(default_factory=PolicyConfig)
+    flags: FeatureFlags = Field(default_factory=FeatureFlags)
     zabbix: ZabbixConnection | None = None
     prometheus: PrometheusConnection | None = None
     loki: LokiConnection | None = None
@@ -75,6 +88,14 @@ class RuntimeConfig(DomainModel):
 
     def tenant(self, tenant_id: UUID) -> TenantConfig | None:
         return next((t for t in self.tenants if t.tenant_id == tenant_id), None)
+
+    def investigating_tenants(self) -> tuple[UUID, ...]:
+        return tuple(t.tenant_id for t in self.tenants if t.flags.investigate)
+
+    def is_shadow(self, tenant_id: UUID) -> bool:
+        """Unknown tenants are treated as shadow: outbound writes fail closed."""
+        tenant = self.tenant(tenant_id)
+        return tenant is None or tenant.flags.shadow
 
     @classmethod
     def load(cls, path: str | Path) -> "RuntimeConfig":

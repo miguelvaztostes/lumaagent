@@ -1,0 +1,83 @@
+# Piloto Luma em modo shadow. Sem Zabbix embutido: conecta no monitoramento do cliente via HTTPS.
+# Portas so em 127.0.0.1; exponha a API por um proxy reverso com TLS (veja docs/pilot/operations.md).
+name: luma-pilot
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-luma: &luma
+  <<: *hardening
+  image: ${LUMA_IMAGE:?defina LUMA_IMAGE no .env, por exemplo luma-agent:2026.12.10}
+  env_file: [.env]
+  environment:
+    LUMA_DATABASE_URL: postgresql+psycopg://luma_app:${LUMA_DB_APP_PASSWORD}@luma-db:5432/luma
+    LUMA_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${LUMA_DB_ADMIN_PASSWORD}@luma-db:5432/luma
+    LUMA_RUNTIME_CONFIG: /config/luma.json
+    LUMA_BOOTSTRAP_FILE: /config/bootstrap.json
+    LUMA_API_TOKENS_FILE: /state/api_tokens.json
+    LUMA_LOG_FORMAT: json
+  volumes:
+    - ./luma.json:/config/luma.json:ro
+    - ./bootstrap.json:/config/bootstrap.json:ro
+    - ./state:/state
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options: {max-size: "20m", max-file: "5"}
+
+services:
+  luma-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: luma
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LUMA_DB_ADMIN_PASSWORD:?defina no .env}
+    volumes: [luma-db:/var/lib/postgresql/data, ./backups:/backups]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d luma"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  luma-migrate:
+    <<: *luma
+    command: ["python", "scripts/prepare_database.py"]
+    depends_on:
+      luma-db: {condition: service_healthy}
+    restart: "no"
+
+  luma-bootstrap:
+    <<: *luma
+    command: ["python", "-m", "luma.runtime.bootstrap"]
+    depends_on:
+      luma-migrate: {condition: service_completed_successfully}
+    restart: "no"
+
+  luma-api:
+    <<: *luma
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      luma-bootstrap: {condition: service_completed_successfully}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).status != 200)"]
+      interval: 15s
+      retries: 4
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 512M}
+
+  luma-worker:
+    <<: *luma
+    command: ["python", "-m", "luma.workers"]
+    stop_grace_period: 60s
+    depends_on:
+      luma-bootstrap: {condition: service_completed_successfully}
+    deploy:
+      resources:
+        limits: {cpus: "1.0", memory: 768M}
+
+volumes:
+  luma-db:

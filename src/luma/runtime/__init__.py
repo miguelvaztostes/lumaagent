@@ -8,10 +8,12 @@ from luma.runtime.assembly import (
     build_registry,
     build_runtime,
 )
-from luma.runtime.config import PolicyConfig, RuntimeConfig, TenantConfig
+from luma.runtime.config import FeatureFlags, PolicyConfig, RuntimeConfig, TenantConfig
+from luma.runtime.logs import configure_logging
 
 __all__ = [
     "ConfigPolicyStore",
+    "FeatureFlags",
     "PolicyConfig",
     "PostgresResourceResolver",
     "Runtime",
@@ -20,4 +22,5 @@ __all__ = [
     "build_connector",
     "build_registry",
     "build_runtime",
+    "configure_logging",
 ]
