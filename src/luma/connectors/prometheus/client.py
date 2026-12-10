@@ -11,6 +11,8 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import SecretStr
 
+from luma.connectors.egress import check_destination
+
 ENDPOINTS = {
     "query": "/api/v1/query",
     "query_range": "/api/v1/query_range",
@@ -37,6 +39,7 @@ class PrometheusClient:
         parts = urlsplit(url)
         if parts.scheme not in {"https", "http"} or not parts.hostname:
             raise ValueError("prometheus url must be an absolute http(s) url")
+        check_destination(parts.hostname, label="prometheus", allow_loopback=allow_insecure_http)
         if parts.scheme == "http" and not allow_insecure_http:
             raise ValueError("prometheus url must use https outside the lab")
         if parts.username or parts.password or parts.query or parts.fragment:

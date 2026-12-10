@@ -1,19 +1,21 @@
 """Tool Broker: the only path from the investigator to a connector.
 
 Order of checks (all fail closed):
-deadline -> budget -> known tool -> argument schema -> resource in the caller's tenant ->
-tenant policy -> connector for (tenant, provider) -> capability -> bounded execution ->
-provenance and sensitivity of the result -> output limits -> audit.
+deadline -> budget -> tenant quota -> known tool -> argument schema ->
+resource in the caller's tenant -> tenant policy -> connector for (tenant, provider) ->
+capability -> bounded execution -> provenance and sensitivity of the result ->
+output limits -> audit.
 """
 
 import hashlib
 import json
 import threading
+from collections import OrderedDict, deque
 from collections.abc import Callable
 from concurrent.futures import Executor, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any, Protocol
 from uuid import UUID, uuid4
 
@@ -43,6 +45,29 @@ from luma.policies import (
 from luma.tools.registry import TOOLS, ToolArguments, ToolSpec
 
 DEFAULT_TIMEOUT_SECONDS = 10.0
+TRACKED_INVESTIGATIONS = 10_000
+
+
+class TenantQuota:
+    """Sliding-window cap on tool calls per tenant, so one tenant cannot exhaust a source."""
+
+    def __init__(self, max_calls: int = 120, window: timedelta = timedelta(minutes=1)) -> None:
+        if max_calls < 1:
+            raise ValueError("max_calls must be positive")
+        self._max = max_calls
+        self._window = window
+        self._calls: dict[UUID, deque[datetime]] = {}
+        self._lock = threading.Lock()
+
+    def try_acquire(self, tenant_id: UUID, now: datetime) -> bool:
+        with self._lock:
+            calls = self._calls.setdefault(tenant_id, deque())
+            while calls and now - calls[0] >= self._window:
+                calls.popleft()
+            if len(calls) >= self._max:
+                return False
+            calls.append(now)
+            return True
 
 
 class ToolCall(BaseModel):
@@ -116,6 +141,7 @@ class ToolBroker:
         clock: Callable[[], datetime] = _utc_now,
         timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
         executor: Executor | None = None,
+        quota: TenantQuota | None = None,
     ) -> None:
         self._connectors = connectors
         self._resources = resources
@@ -126,8 +152,11 @@ class ToolBroker:
         self._executor = executor or ThreadPoolExecutor(
             max_workers=8, thread_name_prefix="luma-tool"
         )
-        self._calls: dict[tuple[UUID, UUID], int] = {}
+        # Bounded: a long-running worker must not grow this forever. Evicting the oldest
+        # investigation is safe because its deadline has long passed.
+        self._calls: OrderedDict[tuple[UUID, UUID], int] = OrderedDict()
         self._lock = threading.Lock()
+        self._quota = quota or TenantQuota()
 
     def calls_used(self, context: InvocationContext) -> int:
         with self._lock:
@@ -140,6 +169,9 @@ class ToolBroker:
             if used >= context.budget.max_tool_calls:
                 return False
             self._calls[key] = used + 1
+            self._calls.move_to_end(key)
+            while len(self._calls) > TRACKED_INVESTIGATIONS:
+                self._calls.popitem(last=False)
             return True
 
     def invoke(self, context: InvocationContext, call: ToolCall) -> ToolOutcome:
@@ -179,6 +211,8 @@ class ToolBroker:
             return PolicyDecision.deny(DenyReason.INVESTIGATION_EXPIRED), None, None
         if not self._consume_budget(context):
             return PolicyDecision.deny(DenyReason.BUDGET_EXHAUSTED), None, None
+        if not self._quota.try_acquire(context.tenant_id, now):
+            return PolicyDecision.deny(DenyReason.TENANT_QUOTA_EXCEEDED), None, None
         if spec is None:
             return PolicyDecision.deny(DenyReason.UNKNOWN_TOOL), None, None
         try:

@@ -16,6 +16,8 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import SecretStr
 
+from luma.connectors.egress import check_destination
+
 ALLOWED_METHODS = frozenset(
     {
         "apiinfo.version",
@@ -48,6 +50,7 @@ class ZabbixClient:
         parts = urlsplit(url)
         if parts.scheme not in {"https", "http"} or not parts.hostname:
             raise ValueError("zabbix url must be an absolute http(s) url")
+        check_destination(parts.hostname, label="zabbix", allow_loopback=allow_insecure_http)
         if parts.scheme == "http" and not allow_insecure_http:
             raise ValueError("zabbix url must use https outside the lab")
         if parts.username or parts.password or parts.query or parts.fragment:
