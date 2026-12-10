@@ -79,3 +79,15 @@ class ConfidenceLevel(StrEnum):
     CONFIRMED = "confirmed"
     INCONCLUSIVE = "inconclusive"
 
+
+
+class IngestionSource(StrEnum):
+    """Event sources whose webhook contract Luma accepts."""
+
+    ZABBIX = "zabbix"
+    ALERTMANAGER = "alertmanager"
+
+
+class IntegrationStatus(StrEnum):
+    ACTIVE = "active"
+    DISABLED = "disabled"

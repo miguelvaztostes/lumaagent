@@ -10,6 +10,7 @@ def test_agent_boundaries_are_explicit_packages() -> None:
         "connectors",
         "domain",
         "evidence",
+        "ingestion",
         "knowledge",
         "models",
         "orchestration",

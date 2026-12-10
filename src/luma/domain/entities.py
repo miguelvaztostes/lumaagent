@@ -15,6 +15,8 @@ from luma.domain.enums import (
     EventState,
     EvidenceQuality,
     HypothesisStatus,
+    IngestionSource,
+    IntegrationStatus,
     InvestigationState,
     RedactionLevel,
     Sensitivity,
@@ -43,6 +45,10 @@ TagKey = Annotated[
 ]
 TagValue = Annotated[str, Field(max_length=256)]
 Tags = Annotated[dict[TagKey, TagValue], Field(max_length=64)]
+SecretRef = Annotated[
+    str,
+    Field(min_length=1, max_length=128, pattern=r"^env:LUMA_INGEST_SECRET_[A-Z0-9_]{1,64}$"),
+]
 
 
 class Tenant(TenantScopedModel):
@@ -162,3 +168,18 @@ class Hypothesis(TenantScopedModel):
             raise ValueError("the same evidence cannot support and refute a hypothesis")
         return self
 
+
+
+class Integration(TenantScopedModel):
+    """Authenticated webhook origin. Its credential, not the payload, defines the tenant.
+
+    ``secret_ref`` names where the server resolves the signing secret; the secret itself is never
+    stored in the database, logged or exposed to the model.
+    """
+
+    integration_id: UUID
+    source: IngestionSource
+    name: Name
+    secret_ref: SecretRef
+    status: IntegrationStatus = IntegrationStatus.ACTIVE
+    created_at: AwareDateTime

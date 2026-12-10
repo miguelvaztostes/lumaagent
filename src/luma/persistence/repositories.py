@@ -3,9 +3,10 @@
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from enum import StrEnum
 from uuid import UUID, uuid4
 
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, delete, or_, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,9 @@ from luma.domain import (
     EvidenceQuality,
     Hypothesis,
     HypothesisStatus,
+    IngestionSource,
+    Integration,
+    IntegrationStatus,
     Investigation,
     InvestigationBudget,
     InvestigationState,
@@ -36,6 +40,8 @@ from luma.persistence.models import (
     EventRow,
     EvidenceRow,
     HypothesisRow,
+    IngestIntegrationRow,
+    IngestNonceRow,
     InvestigationRow,
     QueueJobRow,
     ResourceRow,
@@ -128,6 +134,28 @@ class ResourceRepository(ScopedRepository):
         )
 
 
+    def find_by_external_identity(self, provider: str, external_id: str) -> Resource | None:
+        row = self._session.scalar(
+            select(ResourceRow).where(
+                ResourceRow.tenant_id == self._tenant_id,
+                ResourceRow.provider == provider,
+                ResourceRow.external_id == external_id,
+            )
+        )
+        if row is None:
+            return None
+        return self.get(row.resource_id)
+
+
+@dataclass(frozen=True, slots=True)
+class StoredEvent:
+    """Outcome of an idempotent event insert."""
+
+    event_id: UUID
+    investigation_id: UUID | None
+    created: bool
+
+
 class EventRepository(ScopedRepository):
     def add(self, event: Event) -> None:
         self._ensure_scope(event)
@@ -147,6 +175,69 @@ class EventRepository(ScopedRepository):
             )
         )
         self._session.flush()
+
+    def add_if_absent(self, event: Event) -> StoredEvent:
+        """Insert once per tenant+source+source_event_id; otherwise return the original."""
+        self._ensure_scope(event)
+        statement = (
+            insert(EventRow)
+            .values(
+                event_id=event.event_id,
+                tenant_id=event.tenant_id,
+                source=event.source,
+                source_event_id=event.source_event_id,
+                resource_id=event.resource_id,
+                severity=event.severity.value,
+                state=event.state.value,
+                title=event.title,
+                occurred_at=event.occurred_at,
+                received_at=event.received_at,
+                labels=dict(event.labels),
+                investigation_id=None,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[EventRow.tenant_id, EventRow.source, EventRow.source_event_id]
+            )
+            .returning(EventRow.event_id)
+        )
+        inserted = self._session.execute(statement).scalar_one_or_none()
+        if inserted is not None:
+            return StoredEvent(event_id=inserted, investigation_id=None, created=True)
+        existing = self._session.execute(
+            select(EventRow.event_id, EventRow.investigation_id).where(
+                EventRow.tenant_id == self._tenant_id,
+                EventRow.source == event.source,
+                EventRow.source_event_id == event.source_event_id,
+            )
+        ).one_or_none()
+        if existing is None:
+            raise RuntimeError("idempotent event insert did not return an existing event")
+        return StoredEvent(
+            event_id=existing.event_id,
+            investigation_id=existing.investigation_id,
+            created=False,
+        )
+
+    def link_investigation(self, event_id: UUID, investigation_id: UUID) -> None:
+        result = self._session.execute(
+            update(EventRow)
+            .where(
+                EventRow.tenant_id == self._tenant_id,
+                EventRow.event_id == event_id,
+                EventRow.investigation_id.is_(None),
+            )
+            .values(investigation_id=investigation_id)
+        )
+        if result.rowcount != 1:  # type: ignore[attr-defined]
+            raise RuntimeError("event is missing or already linked to an investigation")
+
+    def investigation_for(self, event_id: UUID) -> UUID | None:
+        return self._session.scalar(
+            select(EventRow.investigation_id).where(
+                EventRow.tenant_id == self._tenant_id,
+                EventRow.event_id == event_id,
+            )
+        )
 
     def get(self, event_id: UUID) -> Event | None:
         row = self._session.scalar(
@@ -507,3 +598,119 @@ class QueueRepository(ScopedRepository):
         row.updated_at = now or datetime.now(UTC)
         self._session.flush()
         return True
+
+
+def _integration_from_row(row: IngestIntegrationRow) -> Integration:
+    return Integration(
+        tenant_id=row.tenant_id,
+        integration_id=row.integration_id,
+        source=IngestionSource(row.source),
+        name=row.name,
+        secret_ref=row.secret_ref,
+        status=IntegrationStatus(row.status),
+        created_at=row.created_at,
+    )
+
+
+class IntegrationRepository(ScopedRepository):
+    def add(self, integration: Integration) -> None:
+        self._ensure_scope(integration)
+        self._session.add(
+            IngestIntegrationRow(
+                integration_id=integration.integration_id,
+                tenant_id=integration.tenant_id,
+                source=integration.source.value,
+                name=integration.name,
+                secret_ref=integration.secret_ref,
+                status=integration.status.value,
+                created_at=integration.created_at,
+            )
+        )
+        self._session.flush()
+
+    def get(self, integration_id: UUID) -> Integration | None:
+        row = self._session.scalar(
+            select(IngestIntegrationRow).where(
+                IngestIntegrationRow.integration_id == integration_id,
+                IngestIntegrationRow.tenant_id == self._tenant_id,
+            )
+        )
+        return None if row is None else _integration_from_row(row)
+
+
+def lookup_integration_for_authentication(
+    session: Session,
+    integration_id: UUID,
+) -> Integration | None:
+    """Read one active integration before the tenant is known.
+
+    The transaction-local ``app.integration_id`` setting lets RLS expose exactly the row named by
+    the request. The caller must authenticate the request with that row's secret before trusting
+    its tenant.
+    """
+    session.execute(
+        text("SELECT set_config('app.integration_id', :integration_id, true)"),
+        {"integration_id": str(integration_id)},
+    )
+    row = session.scalar(
+        select(IngestIntegrationRow).where(
+            IngestIntegrationRow.integration_id == integration_id,
+            IngestIntegrationRow.status == IntegrationStatus.ACTIVE.value,
+        )
+    )
+    return None if row is None else _integration_from_row(row)
+
+
+class NonceOutcome(StrEnum):
+    NEW = "new"
+    REPLAY = "replay"
+    CONFLICT = "conflict"
+
+
+class NonceRepository(ScopedRepository):
+    def register(
+        self,
+        integration_id: UUID,
+        nonce: str,
+        body_sha256: str,
+        received_at: datetime,
+    ) -> NonceOutcome:
+        """Record a request nonce; a reused nonce is a replay only if the body is identical."""
+        statement = (
+            insert(IngestNonceRow)
+            .values(
+                tenant_id=self._tenant_id,
+                integration_id=integration_id,
+                nonce=nonce,
+                body_sha256=body_sha256,
+                received_at=received_at,
+            )
+            .on_conflict_do_nothing(
+                index_elements=[
+                    IngestNonceRow.tenant_id,
+                    IngestNonceRow.integration_id,
+                    IngestNonceRow.nonce,
+                ]
+            )
+            .returning(IngestNonceRow.nonce)
+        )
+        if self._session.execute(statement).scalar_one_or_none() is not None:
+            return NonceOutcome.NEW
+        stored_hash = self._session.scalar(
+            select(IngestNonceRow.body_sha256).where(
+                IngestNonceRow.tenant_id == self._tenant_id,
+                IngestNonceRow.integration_id == integration_id,
+                IngestNonceRow.nonce == nonce,
+            )
+        )
+        return NonceOutcome.REPLAY if stored_hash == body_sha256 else NonceOutcome.CONFLICT
+
+    def purge_received_before(self, cutoff: datetime) -> int:
+        """Drop nonces older than the signature tolerance; those requests are rejected anyway."""
+        result = self._session.execute(
+            delete(IngestNonceRow).where(
+                IngestNonceRow.tenant_id == self._tenant_id,
+                IngestNonceRow.received_at < cutoff,
+            )
+        )
+        return int(result.rowcount)  # type: ignore[attr-defined]
