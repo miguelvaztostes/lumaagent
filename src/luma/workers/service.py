@@ -1,0 +1,85 @@
+"""Long-running worker process: ``python -m luma.workers``.
+
+Environment: ``LUMA_DATABASE_URL`` (app role, RLS enforced), ``LUMA_RUNTIME_CONFIG`` (operator
+JSON), ``LUMA_MODEL_*`` (provider), optional ``LUMA_WORKER_ID`` and ``LUMA_WORKER_POLL_SECONDS``.
+SIGTERM/SIGINT stop after the current job; a crashed job is retried after its lease expires.
+"""
+
+import logging
+import os
+import signal
+import socket
+import threading
+from collections.abc import Callable, Sequence
+from typing import Any
+from uuid import UUID
+
+from luma.workers.investigations import InvestigationWorker
+
+LOGGER = logging.getLogger("luma.worker")
+MAX_JOBS_PER_PASS = 20
+
+
+def run_forever(
+    worker: InvestigationWorker,
+    tenant_ids: Sequence[UUID],
+    stop: threading.Event,
+    *,
+    poll_seconds: float = 5.0,
+    on_pass: Callable[[int], None] | None = None,
+) -> int:
+    """Drain jobs until ``stop`` is set. Returns how many jobs were processed."""
+    processed = 0
+    while not stop.is_set():
+        try:
+            outcomes = worker.drain(tenant_ids, max_jobs=MAX_JOBS_PER_PASS)
+        except Exception as error:  # keep the process alive; the lease makes the job retry
+            LOGGER.error("worker pass failed: %s", type(error).__name__)
+            outcomes = []
+        for outcome in outcomes:
+            LOGGER.info(
+                "job investigation=%s state=%s ran=%s",
+                outcome.investigation_id,
+                outcome.state.value if outcome.state else None,
+                outcome.ran,
+            )
+        processed += len(outcomes)
+        if on_pass is not None:
+            on_pass(len(outcomes))
+        if not outcomes:
+            stop.wait(poll_seconds)
+    return processed
+
+
+def main() -> None:  # pragma: no cover - process entrypoint, exercised in the lab
+    logging.basicConfig(
+        level=os.getenv("LUMA_LOG_LEVEL", "INFO"),
+        format="%(asctime)s %(levelname)s %(name)s %(message)s",
+    )
+    from luma.persistence import build_engine, build_session_factory
+    from luma.runtime import RuntimeConfig, build_runtime
+
+    database_url = os.environ["LUMA_DATABASE_URL"]
+    config = RuntimeConfig.load(os.environ["LUMA_RUNTIME_CONFIG"])
+    factory = build_session_factory(build_engine(database_url))
+    runtime = build_runtime(config, factory)
+    worker = InvestigationWorker(
+        factory,
+        runtime.investigator,
+        worker_id=os.getenv("LUMA_WORKER_ID") or socket.gethostname()[:64],
+    )
+    stop = threading.Event()
+
+    def request_stop(*_: Any) -> None:
+        LOGGER.info("stop requested")
+        stop.set()
+
+    signal.signal(signal.SIGTERM, request_stop)
+    signal.signal(signal.SIGINT, request_stop)
+    LOGGER.info("worker started for %d tenant(s)", len(runtime.tenant_ids))
+    run_forever(
+        worker,
+        runtime.tenant_ids,
+        stop,
+        poll_seconds=float(os.getenv("LUMA_WORKER_POLL_SECONDS", "5")),
+    )

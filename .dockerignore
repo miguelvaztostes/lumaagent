@@ -1,0 +1,13 @@
+.git
+**/__pycache__
+**/*.pyc
+.env
+.env.*
+!.env.example
+deploy/lab/.env
+deploy/lab/.env.generated
+deploy/lab/state
+tests
+evals
+docs
+assets

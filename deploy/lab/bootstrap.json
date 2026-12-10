@@ -1,0 +1,24 @@
+{
+  "tenant_id": "5b0c7a1e-0000-4000-8000-00000000a001",
+  "slug": "lab",
+  "name": "Laboratorio Luma",
+  "workspace_subject": "admin@lab",
+  "resources": [
+    {
+      "resource_id": "5b0c7a1e-0000-4000-8000-00000000b001",
+      "provider": "zabbix",
+      "external_id": "luma-lab-host",
+      "name": "luma-lab-host",
+      "environment": "test",
+      "criticality": "high"
+    }
+  ],
+  "integrations": [
+    {
+      "integration_id": "5b0c7a1e-0000-4000-8000-00000000c001",
+      "source": "zabbix",
+      "name": "Zabbix do laboratorio",
+      "secret_ref": "env:LUMA_INGEST_SECRET_ZABBIX_LAB"
+    }
+  ]
+}

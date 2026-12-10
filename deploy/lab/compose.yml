@@ -1,0 +1,127 @@
+# Laboratorio Luma + Zabbix 7. Portas publicadas so em 127.0.0.1: acesse por tunel SSH.
+name: luma-lab
+
+x-luma: &luma
+  build:
+    context: ../..
+  image: luma-agent:lab
+  env_file:
+    - path: .env
+    - path: state/zabbix.env
+      required: false
+  environment:
+    LUMA_DATABASE_URL: postgresql+psycopg://luma_app:${LUMA_DB_APP_PASSWORD}@luma-db:5432/luma
+    LUMA_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${LUMA_DB_ADMIN_PASSWORD}@luma-db:5432/luma
+    LUMA_RUNTIME_CONFIG: /config/luma.json
+    LUMA_BOOTSTRAP_FILE: /config/bootstrap.json
+    LUMA_API_TOKENS_FILE: /lab/state/api_tokens.json
+  volumes:
+    - ./luma.json:/config/luma.json:ro
+    - ./bootstrap.json:/config/bootstrap.json:ro
+    - ./state:/lab/state
+  restart: unless-stopped
+
+services:
+  zabbix-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: zabbix
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD:?defina no .env}
+    volumes: [zabbix-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zabbix -d zabbix"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  zabbix-server:
+    image: zabbix/zabbix-server-pgsql:alpine-7.0-latest
+    environment:
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_DB: zabbix
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      TZ: UTC
+    depends_on:
+      zabbix-db: {condition: service_healthy}
+    restart: unless-stopped
+
+  zabbix-web:
+    image: zabbix/zabbix-web-nginx-pgsql:alpine-7.0-latest
+    environment:
+      ZBX_SERVER_HOST: zabbix-server
+      DB_SERVER_HOST: zabbix-db
+      POSTGRES_DB: zabbix
+      POSTGRES_USER: zabbix
+      POSTGRES_PASSWORD: ${ZBX_DB_PASSWORD}
+      PHP_TZ: America/Sao_Paulo
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: [zabbix-server]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/ || curl -fsS -o /dev/null http://localhost:8080/"]
+      interval: 10s
+      retries: 30
+    restart: unless-stopped
+
+  zabbix-agent:
+    image: zabbix/zabbix-agent2:alpine-7.0-latest
+    hostname: zabbix-agent
+    environment:
+      ZBX_HOSTNAME: luma-lab-host
+      ZBX_SERVER_HOST: zabbix-server
+    restart: unless-stopped
+
+  luma-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: luma
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${LUMA_DB_ADMIN_PASSWORD:?defina no .env}
+    volumes: [luma-db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d luma"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  luma-migrate:
+    <<: *luma
+    command: ["python", "scripts/prepare_database.py"]
+    depends_on:
+      luma-db: {condition: service_healthy}
+    restart: "no"
+
+  luma-bootstrap:
+    <<: *luma
+    command: ["python", "-m", "luma.runtime.bootstrap"]
+    depends_on:
+      luma-migrate: {condition: service_completed_successfully}
+    restart: "no"
+
+  zabbix-setup:
+    <<: *luma
+    command: ["python", "-m", "luma.lab.zabbix_setup", "--env-out", "/lab/state/zabbix.env"]
+    environment:
+      ZBX_API_URL: http://zabbix-web:8080/api_jsonrpc.php
+      LUMA_LAB_WEBHOOK_URL: http://luma-api:8000/v1/ingest/5b0c7a1e-0000-4000-8000-00000000c001
+    depends_on:
+      zabbix-web: {condition: service_healthy}
+    restart: "no"
+    profiles: ["setup"]
+
+  luma-api:
+    <<: *luma
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      luma-bootstrap: {condition: service_completed_successfully}
+
+  luma-worker:
+    <<: *luma
+    command: ["python", "-m", "luma.workers"]
+    depends_on:
+      luma-bootstrap: {condition: service_completed_successfully}
+
+volumes:
+  zabbix-db:
+  luma-db:

@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Sobe o laboratorio Luma + Zabbix 7 numa VM de teste. Rode como root (ou com sudo) em deploy/lab.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+if [[ ! -f .env ]]; then
+  echo "Falta o arquivo .env. Copie .env.example para .env e preencha antes." >&2
+  exit 1
+fi
+chmod 600 .env
+mkdir -p state
+chown 10001:10001 state
+chmod 700 state
+
+compose() { docker compose --profile setup "$@"; }
+
+echo "1/4 Construindo a imagem da Luma"
+compose build luma-migrate
+
+echo "2/4 Subindo Zabbix e banco da Luma"
+compose up -d --wait zabbix-db zabbix-server zabbix-web zabbix-agent luma-db
+
+echo "3/4 Configurando o Zabbix (host, trigger, usuario somente leitura, webhook)"
+compose run --rm zabbix-setup
+
+echo "4/4 Migrando, criando o tenant e subindo API e worker"
+compose up -d --force-recreate luma-api luma-worker
+compose ps
+
+cat <<'MSG'
+
+Pronto. Da sua maquina, abra o tunel:
+  ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 usuario@IP_DA_VM
+Workspace da Luma: http://localhost:8000/workspace  (token = LUMA_WORKSPACE_TOKEN do .env)
+Zabbix:            http://localhost:8080            (Admin / ZBX_ADMIN_NEW_PASSWORD)
+Para gerar um incidente de CPU: ./stress.sh 5
+MSG
