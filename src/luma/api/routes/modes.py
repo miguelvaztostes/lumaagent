@@ -25,6 +25,7 @@ from luma.modes import (
     Trail,
     WorkSession,
 )
+from luma.observability import ObservabilityService, Thresholds
 from luma.workspace import WorkspaceError
 
 router = APIRouter(prefix="/v1", tags=["modes"])
@@ -274,3 +275,40 @@ async def import_services(
 ) -> ImportedServices:
     created: list[str] = await _call(discovery.import_services, caller, artifact_id)
     return ImportedServices(created=created)
+
+
+# -- technical observability ------------------------------------------------------------------
+
+
+def get_observability(request: Request) -> ObservabilityService:
+    service: ObservabilityService | None = getattr(request.app.state, "observability_service", None)
+    if service is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "observability is not configured")
+    return service
+
+
+class ObservabilityBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    service_map_artifact_id: UUID
+    error_ratio: Annotated[float, Field(gt=0, lt=1)] = 0.05
+    latency_p95_seconds: Annotated[float, Field(gt=0, le=120)] = 1.0
+    for_minutes: Annotated[int, Field(ge=1, le=120)] = 10
+
+
+@router.post(
+    "/sessions/{session_id}/observability",
+    response_model=list[ArtifactVersion],
+    status_code=201,
+)
+async def run_observability(
+    session_id: UUID,
+    body: ObservabilityBody,
+    caller: Caller,
+    service: Annotated[ObservabilityService, Depends(get_observability)],
+) -> list[ArtifactVersion]:
+    thresholds = Thresholds(body.error_ratio, body.latency_p95_seconds, body.for_minutes)
+    result: list[ArtifactVersion] = await _call(
+        service.generate, caller, session_id, body.service_map_artifact_id, thresholds
+    )
+    return result

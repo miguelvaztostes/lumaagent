@@ -390,6 +390,30 @@ class ModesService:
             db.refresh(row)
             return _version(row, artifact, content=False)
 
+    def approved_input(
+        self, principal: Principal, artifact_id: UUID, kind: ArtifactKind
+    ) -> ArtifactVersion:
+        """Latest version of an artifact used as input by another mode; must be approved."""
+        found = self.version(principal, artifact_id)
+        if found.kind is not kind:
+            raise InvalidArtifact(f"artifact is not a {kind.value}")
+        if found.status is not VersionStatus.APPROVED:
+            raise Conflict(f"{kind.value} must be approved before it is used")
+        return found
+
+    def add_drafts(
+        self,
+        principal: Principal,
+        session_id: UUID,
+        drafts: Sequence[DraftInput],
+        *,
+        author: str,
+    ) -> list[ArtifactVersion]:
+        """Validate every draft first, then store them; one bad file stores nothing."""
+        for item in drafts:
+            validate_content(item.kind, item.content)
+        return [self.add_draft(principal, session_id, item, author=author) for item in drafts]
+
     # -- maturity trail -----------------------------------------------------------------------
 
     def trail(self, principal: Principal, service_id: UUID) -> Trail:
