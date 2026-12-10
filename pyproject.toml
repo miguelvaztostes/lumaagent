@@ -19,7 +19,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+llm = [
+  "anthropic>=2.20,<3.0",
+  "openai>=3.66,<4.0",
+]
 dev = [
+  "anthropic>=2.20,<3.0",
+  "openai>=3.66,<4.0",
   "mypy>=1.14,<2.0",
   "pytest>=8.3,<9.0",
   "pytest-cov>=6.0,<7.0",

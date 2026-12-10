@@ -9,7 +9,8 @@ referencia de identidade visual e experiencia anterior.
 
 ## Estado atual
 
-Fundacao/T01 a Evidence/T08 (dominio, persistencia, ingestao, Tool Broker, Zabbix, Prometheus):
+Fundacao/T01 a Modelos/T09 (dominio, persistencia, ingestao, Tool Broker, conectores, evidencias,
+modelos):
 
 - API FastAPI com endpoints de saude e prontidao.
 - Monolito modular com fronteiras explicitas.
@@ -28,7 +29,10 @@ Fundacao/T01 a Evidence/T08 (dominio, persistencia, ingestao, Tool Broker, Zabbi
   contrato do Zabbix ([detalhes](docs/connectors/prometheus.md)).
 - Evidence Engine com fingerprint, hash, baseline, frescor, qualidade e redacao; ausencia de dado
   nunca vira zero ([detalhes](docs/evidence/engine.md)).
-- Sem LLM real, credenciais, conectores externos ou acesso a producao.
+- Camada de modelo com OpenAI (padrao) e Anthropic Claude (alternativa) atras de `ModelClient`,
+  saida estruturada validada, guard de redacao/orcamento/timeout e fake no CI
+  ([detalhes](docs/models/adapters.md)).
+- CI sem LLM real, credenciais, conectores externos ou acesso a producao.
 
 ## Principios
 
