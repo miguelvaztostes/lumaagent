@@ -9,6 +9,8 @@
 
 import hashlib
 import json
+import re
+from collections import Counter
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -74,6 +76,7 @@ def result_hash(result: ConnectorResult) -> str:
             "points": [[point.at.isoformat(), point.value] for point in result.points],
             "alerts": [alert.model_dump(mode="json") for alert in result.alerts],
             "attributes": dict(sorted(result.attributes.items())),
+            "log_lines": [line.model_dump(mode="json") for line in result.log_lines],
             "truncated": result.truncated,
         }
     )
@@ -118,6 +121,38 @@ def _alerts_summary(result: ConnectorResult) -> str:
     more = len(result.alerts) - 20
     suffix = f" (+{more} alertas)" if more > 0 else ""
     return f"{len(result.alerts)} alerta(s): " + "; ".join(lines) + suffix
+
+
+_VARIABLE = re.compile(
+    r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    r"|0x[0-9a-fA-F]+|\b[0-9a-fA-F]{16,}\b|\d+(?:\.\d+)?"
+)
+MAX_LOG_PATTERNS = 5
+MAX_PATTERN_CHARS = 160
+
+
+def log_pattern(message: str) -> str:
+    """Collapse variable parts (numbers, ids) so repeated lines group into one pattern."""
+    collapsed = _VARIABLE.sub("<n>", " ".join(message.split()))
+    return collapsed[:MAX_PATTERN_CHARS]
+
+
+def _logs_summary(result: ConnectorResult) -> str:
+    lines = result.log_lines
+    if not lines:
+        return "Nenhuma linha de log para o template na janela. Ausencia de logs nao prova saude."
+    levels = Counter((line.level or "desconhecido").lower() for line in lines)
+    patterns = Counter(log_pattern(line.message) for line in lines)
+    first = min(line.at for line in lines).isoformat()
+    last = max(line.at for line in lines).isoformat()
+    level_text = ", ".join(f"{name}={count}" for name, count in sorted(levels.items()))
+    top = "; ".join(
+        f"{count}x \"{pattern}\"" for pattern, count in patterns.most_common(MAX_LOG_PATTERNS)
+    )
+    return (
+        f"{len(lines)} linha(s) de log entre {first} e {last}; niveis: {level_text}; "
+        f"{len(patterns)} padrao(oes) distinto(s). Mais frequentes: {top}."
+    )
 
 
 def _attributes_summary(result: ConnectorResult) -> str:
@@ -177,6 +212,8 @@ class EvidenceEngine:
             raw_summary = _metric_summary(label or tool, result.unit, statistics)
         elif result.capability is Capability.LIST_ALERTS:
             raw_summary = _alerts_summary(result)
+        elif result.capability is Capability.QUERY_LOGS:
+            raw_summary = _logs_summary(result)
         else:
             raw_summary = _attributes_summary(result)
         if result.truncated:

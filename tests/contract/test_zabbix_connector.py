@@ -17,6 +17,7 @@ from luma.connectors import (
     AlertQuery,
     Capability,
     Connector,
+    LogQuery,
     MetricQuery,
     ResultStatus,
     Target,
@@ -147,7 +148,7 @@ def test_transport_failures_become_errors() -> None:
 def test_connector_satisfies_the_protocol_and_leaves_unsupported_capabilities() -> None:
     connector, _ = make()
     assert isinstance(connector, Connector)
-    assert connector.query_logs(TARGET, WINDOW).status is ResultStatus.UNSUPPORTED
+    assert connector.query_logs(TARGET, LogQuery(window=WINDOW)).status is ResultStatus.UNSUPPORTED
     assert connector.get_dependencies(TARGET).status is ResultStatus.UNSUPPORTED
 
 

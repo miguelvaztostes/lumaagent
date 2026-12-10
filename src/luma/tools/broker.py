@@ -246,11 +246,16 @@ class ToolBroker:
 
         if result.provider != provider or result.capability is not spec.capability:
             return self._error(provider, spec, "connector returned mismatched provenance")
-        if len(result.points) > MAX_POINTS or len(result.alerts) > MAX_ITEMS:
+        if (
+            len(result.points) > MAX_POINTS
+            or len(result.alerts) > MAX_ITEMS
+            or len(result.log_lines) > MAX_ITEMS
+        ):
             result = result.model_copy(
                 update={
                     "points": result.points[:MAX_POINTS],
                     "alerts": result.alerts[:MAX_ITEMS],
+                    "log_lines": result.log_lines[:MAX_ITEMS],
                     "truncated": True,
                 }
             )
