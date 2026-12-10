@@ -288,3 +288,21 @@ def test_deadline_stops_the_loop() -> None:
 
 def test_fixture_sanity() -> None:
     assert len(HIGH_CPU.values) == 60 and HOST_A != HOST_B
+
+
+def test_reviewer_approves_the_cpu_case() -> None:
+    report = harness([CPU_PLAN, cpu_assessment], review=True).run()
+    assert report.state is InvestigationState.COMPLETED
+    assert not [f for f in report.findings if f.severity.value == "block"]
+
+
+def test_reviewer_blocks_invented_numbers() -> None:
+    def invents(request: ModelRequest) -> dict[str, Any]:
+        result = cpu_assessment(request)
+        result["assessments"][0]["summary"] = "CPU chegou a 99.9% por 40 minutos"
+        return result
+
+    report = harness([CPU_PLAN, invents], review=True).run()
+    assert report.state is InvestigationState.INCONCLUSIVE
+    assert any(f.code.value == "unsupported_number" for f in report.findings)
+    assert any(item.startswith("revisao:") for item in report.limitations)
