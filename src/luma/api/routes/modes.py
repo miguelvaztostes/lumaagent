@@ -10,6 +10,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field, ValidationError
 
 from luma.api.routes.workspace import Caller, _raise
+from luma.automation import AutomationService, Procedure
 from luma.business import BusinessService
 from luma.discovery import DiscoveryResult, DiscoveryService, RepositorySnapshot
 from luma.modes import (
@@ -475,4 +476,53 @@ async def run_business(
         body.journey_map_artifact_id,
         body.slo_spec_artifact_id,
     )
+    return result
+
+
+# -- automation and toil -----------------------------------------------------------------------
+
+
+def get_automation(request: Request) -> AutomationService:
+    service: AutomationService | None = getattr(request.app.state, "automation_service", None)
+    if service is None:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "automation mode is not configured"
+        )
+    return service
+
+
+Automation = Annotated[AutomationService, Depends(get_automation)]
+
+
+class ToilBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    days: Annotated[int, Field(ge=1, le=90)] = 30
+
+
+@router.post(
+    "/sessions/{session_id}/automation/toil",
+    response_model=list[ArtifactVersion],
+    status_code=201,
+)
+async def run_toil(
+    session_id: UUID, body: ToilBody, caller: Caller, service: Automation
+) -> list[ArtifactVersion]:
+    result: list[ArtifactVersion] = await _call(service.inventory, caller, session_id, body.days)
+    return result
+
+
+@router.post(
+    "/sessions/{session_id}/automation/procedure",
+    response_model=list[ArtifactVersion],
+    status_code=201,
+)
+async def run_procedure(
+    session_id: UUID, body: dict[str, Any], caller: Caller, service: Automation
+) -> list[ArtifactVersion]:
+    def parse() -> Procedure:
+        return Procedure.model_validate(body, strict=False)
+
+    procedure: Procedure = await _call(parse)
+    result: list[ArtifactVersion] = await _call(service.procedure, caller, session_id, procedure)
     return result
