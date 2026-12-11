@@ -13,6 +13,7 @@ from uuid import UUID
 from pydantic import Field, field_validator
 
 from luma.connectors.loki import LokiConnection
+from luma.connectors.postgres import PostgresConnection
 from luma.connectors.prometheus import PrometheusConnection
 from luma.connectors.zabbix import ZabbixConnection
 from luma.domain import Environment
@@ -59,9 +60,12 @@ class TenantConfig(DomainModel):
     zabbix: ZabbixConnection | None = None
     prometheus: PrometheusConnection | None = None
     loki: LokiConnection | None = None
+    postgres: PostgresConnection | None = None
 
-    def connections(self) -> list[ZabbixConnection | PrometheusConnection | LokiConnection]:
-        found = [self.zabbix, self.prometheus, self.loki]
+    def connections(
+        self,
+    ) -> list[ZabbixConnection | PrometheusConnection | LokiConnection | PostgresConnection]:
+        found = [self.zabbix, self.prometheus, self.loki, self.postgres]
         items = [item for item in found if item is not None]
         for item in items:
             if item.tenant_id != self.tenant_id:
@@ -69,7 +73,12 @@ class TenantConfig(DomainModel):
         return items
 
     def providers(self) -> frozenset[str]:
-        names = {"zabbix": self.zabbix, "prometheus": self.prometheus, "loki": self.loki}
+        names = {
+            "zabbix": self.zabbix,
+            "prometheus": self.prometheus,
+            "loki": self.loki,
+            "postgres": self.postgres,
+        }
         return frozenset(name for name, value in names.items() if value is not None)
 
     def tool_policy(self) -> ToolPolicy:

@@ -39,6 +39,7 @@ def test_base_connector_reports_every_capability_as_unsupported() -> None:
         connector.list_changes(TARGET, WINDOW),
         connector.get_dependencies(TARGET),
         connector.describe_monitoring(TARGET),
+        connector.query_diagnostic(TARGET, "connections"),
     ]
     assert {result.status for result in results} == {ResultStatus.UNSUPPORTED}
     assert {result.capability for result in results} == set(Capability)

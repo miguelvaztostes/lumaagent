@@ -9,7 +9,8 @@
           "describe_monitoring",
           "list_alerts",
           "query_metric",
-          "query_logs"
+          "query_logs",
+          "query_diagnostic"
         ],
         "allowed_environments": [
           "test"
@@ -25,6 +26,15 @@
       "flags": {
         "investigate": true,
         "shadow": false
+      },
+      "postgres": {
+        "tenant_id": "5b0c7a1e-0000-4000-8000-00000000a001",
+        "host": "zabbix-db",
+        "user": "luma_monitor",
+        "password_ref": "env:LUMA_CONNECTOR_SECRET_PG_LAB",
+        "health_database": "zabbix",
+        "sslmode": "disable",
+        "allow_insecure_tls": true
       }
     }
   ]

@@ -22,7 +22,7 @@ from luma.connectors import (
     Target,
     TimeWindow,
 )
-from luma.connectors.contracts import MAX_ITEMS, LogTemplateKey, MetricKey
+from luma.connectors.contracts import MAX_ITEMS, DiagnosticKey, LogTemplateKey, MetricKey
 from luma.domain.base import AwareDateTime, DomainModel
 
 
@@ -66,6 +66,10 @@ class QueryLogsArguments(WindowArguments):
     limit: Annotated[int, Field(ge=1, le=MAX_ITEMS)] = 100
 
 
+class QueryDiagnosticArguments(ToolArguments):
+    template: DiagnosticKey
+
+
 Dispatch = Callable[[Connector, Target, ToolArguments], ConnectorResult]
 
 
@@ -86,6 +90,13 @@ def _describe_monitoring(
     connector: Connector, target: Target, _: ToolArguments
 ) -> ConnectorResult:
     return connector.describe_monitoring(target)
+
+
+def _query_diagnostic(
+    connector: Connector, target: Target, args: ToolArguments
+) -> ConnectorResult:
+    assert isinstance(args, QueryDiagnosticArguments)
+    return connector.query_diagnostic(target, args.template)
 
 
 def _query_metric(connector: Connector, target: Target, args: ToolArguments) -> ConnectorResult:
@@ -125,6 +136,13 @@ TOOLS: dict[str, ToolSpec] = {
             Capability.DESCRIBE_MONITORING,
             NoArguments,
             _describe_monitoring,
+        ),
+        ToolSpec(
+            "query_diagnostic",
+            1,
+            Capability.QUERY_DIAGNOSTIC,
+            QueryDiagnosticArguments,
+            _query_diagnostic,
         ),
     )
 }

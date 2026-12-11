@@ -41,10 +41,11 @@ def test_lab_configuration_loads_and_builds_a_zabbix_connector() -> None:
     config = RuntimeConfig.load(LAB / "luma.json")
     tenant = config.tenant(LAB_TENANT)
     assert tenant is not None
-    assert tenant.providers() == frozenset({"zabbix"})
+    assert tenant.providers() == frozenset({"zabbix", "postgres"})
     policy = ConfigPolicyStore(config).policy_for(LAB_TENANT)
     assert policy is not None and "query_metric" in policy.allowed_tools
-    assert policy.allowed_providers == frozenset({"zabbix"})
+    assert policy.allowed_providers == frozenset({"zabbix", "postgres"})
+    assert "query_diagnostic" in policy.allowed_tools
     registry = build_registry(config, lambda ref: TOKEN)
     assert registry is not None
 

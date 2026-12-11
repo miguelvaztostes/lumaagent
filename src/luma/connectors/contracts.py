@@ -30,6 +30,7 @@ class Capability(StrEnum):
     LIST_CHANGES = "list_changes"
     GET_DEPENDENCIES = "get_dependencies"
     DESCRIBE_MONITORING = "describe_monitoring"
+    QUERY_DIAGNOSTIC = "query_diagnostic"
 
 
 class ResultStatus(StrEnum):
@@ -100,6 +101,9 @@ class LogQuery(DomainModel):
     window: TimeWindow
     template: LogTemplateKey = "errors"
     limit: Annotated[int, Field(ge=1, le=MAX_ITEMS)] = 100
+
+
+DiagnosticKey = Annotated[str, Field(min_length=1, max_length=48, pattern=r"^[a-z][a-z0-9_]*$")]
 
 
 class LogLine(DomainModel):
@@ -183,3 +187,5 @@ class Connector(Protocol):
     def get_dependencies(self, target: Target) -> ConnectorResult: ...
 
     def describe_monitoring(self, target: Target) -> ConnectorResult: ...
+
+    def query_diagnostic(self, target: Target, template: str) -> ConnectorResult: ...

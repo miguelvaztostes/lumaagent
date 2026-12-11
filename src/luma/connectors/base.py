@@ -60,3 +60,6 @@ class BaseConnector:
 
     def describe_monitoring(self, target: Target) -> ConnectorResult:
         return self._unsupported(Capability.DESCRIBE_MONITORING)
+
+    def query_diagnostic(self, target: Target, template: str) -> ConnectorResult:
+        return self._unsupported(Capability.QUERY_DIAGNOSTIC)
