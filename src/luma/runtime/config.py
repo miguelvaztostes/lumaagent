@@ -15,6 +15,7 @@ from pydantic import Field, field_validator
 from luma.connectors.loki import LokiConnection
 from luma.connectors.postgres import PostgresConnection
 from luma.connectors.prometheus import PrometheusConnection
+from luma.connectors.ssh import SshConnection
 from luma.connectors.zabbix import ZabbixConnection
 from luma.domain import Environment
 from luma.domain.base import DomainModel
@@ -41,6 +42,11 @@ class PolicyConfig(DomainModel):
         return value
 
 
+Connection = (
+    ZabbixConnection | PrometheusConnection | LokiConnection | PostgresConnection | SshConnection
+)
+
+
 class FeatureFlags(DomainModel):
     """Per-tenant switches an operator flips without a deploy.
 
@@ -61,11 +67,16 @@ class TenantConfig(DomainModel):
     prometheus: PrometheusConnection | None = None
     loki: LokiConnection | None = None
     postgres: PostgresConnection | None = None
+    ssh: SshConnection | None = None
 
-    def connections(
-        self,
-    ) -> list[ZabbixConnection | PrometheusConnection | LokiConnection | PostgresConnection]:
-        found = [self.zabbix, self.prometheus, self.loki, self.postgres]
+    def connections(self) -> list[Connection]:
+        found: list[Connection | None] = [
+            self.zabbix,
+            self.prometheus,
+            self.loki,
+            self.postgres,
+            self.ssh,
+        ]
         items = [item for item in found if item is not None]
         for item in items:
             if item.tenant_id != self.tenant_id:
@@ -78,6 +89,7 @@ class TenantConfig(DomainModel):
             "prometheus": self.prometheus,
             "loki": self.loki,
             "postgres": self.postgres,
+            "ssh": self.ssh,
         }
         return frozenset(name for name, value in names.items() if value is not None)
 

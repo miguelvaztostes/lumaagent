@@ -38,7 +38,7 @@ from luma.workspace import Role
 
 class ResourceSeed(DomainModel):
     resource_id: UUID
-    provider: Annotated[str, Field(pattern=r"^(zabbix|prometheus|loki|postgres)$")]
+    provider: Annotated[str, Field(pattern=r"^(zabbix|prometheus|loki|postgres|ssh)$")]
     external_id: Annotated[str, Field(min_length=1, max_length=256)]
     name: Annotated[str, Field(min_length=1, max_length=120)]
     environment: Environment = Environment.TEST
