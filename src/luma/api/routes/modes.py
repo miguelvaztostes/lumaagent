@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, ValidationError
 from luma.api.routes.workspace import Caller, _raise
 from luma.automation import AutomationService, Procedure
 from luma.business import BusinessService
-from luma.delivery import DeliveryService
+from luma.delivery import Cloud, DeliveryService
 from luma.discovery import DiscoveryResult, DiscoveryService, RepositorySnapshot
 from luma.modes import (
     CATALOG,
@@ -590,11 +590,19 @@ async def run_iac_review(
     return result
 
 
+class BaselineBody(BaseModel):
+    model_config = {"extra": "forbid"}
+    cloud: Cloud = Cloud.CUSTOM
+
+
 @router.post(
     "/sessions/{session_id}/iac/baseline", response_model=list[ArtifactVersion], status_code=201
 )
 async def run_terraform_baseline(
-    session_id: UUID, caller: Caller, service: Delivery
+    session_id: UUID, caller: Caller, service: Delivery, body: BaselineBody | None = None
 ) -> list[ArtifactVersion]:
-    result: list[ArtifactVersion] = await _call(service.terraform_baseline, caller, session_id)
+    cloud = body.cloud if body is not None else Cloud.CUSTOM
+    result: list[ArtifactVersion] = await _call(
+        service.terraform_baseline, caller, session_id, cloud
+    )
     return result

@@ -1,7 +1,9 @@
+import pytest
 import yaml
 
 from luma.delivery import Finding, Severity, iac_review, pipeline_review, report
-from luma.delivery.pipeline import TERRAFORM_BASELINE, generate
+from luma.delivery.pipeline import generate
+from luma.delivery.terraform import Cloud, baseline, gaps
 from luma.discovery.snapshot import SnapshotFile
 from luma.modes import ArtifactKind
 from luma.modes.service import validate_content
@@ -197,7 +199,68 @@ def test_generated_pipeline_passes_own_review_except_pinning() -> None:
     assert generate({"services": []}) == ("", ())
 
 
-def test_terraform_baseline_review() -> None:
-    _, findings = iac_review.review((SnapshotFile(path="baseline.tf", content=TERRAFORM_BASELINE),))
-    assert rules(findings) == {"local-state"}
-    assert validate_content(ArtifactKind.TERRAFORM, TERRAFORM_BASELINE)
+@pytest.mark.parametrize("cloud", list(Cloud))
+def test_terraform_baseline_passes_own_review(cloud: Cloud) -> None:
+    content = baseline(cloud)
+    _, findings = iac_review.review((SnapshotFile(path="baseline.tf", content=content),))
+    expected = {"local-state"} if cloud is Cloud.CUSTOM else set()
+    assert rules(findings) == expected
+    assert validate_content(ArtifactKind.TERRAFORM, content)
+    assert "required_version" in content and "common_tags" in content
+    assert gaps(cloud)
+
+
+def test_terraform_baselines_name_their_cloud_backend() -> None:
+    assert 'backend "azurerm"' in baseline(Cloud.AZURE) and "use_azuread_auth" in baseline(
+        Cloud.AZURE
+    )
+    assert 'backend "oci"' in baseline(Cloud.OCI) and ">= 1.12.0" in baseline(Cloud.OCI)
+    assert 'backend "s3"' in baseline(Cloud.AWS) and "use_lockfile = true" in baseline(Cloud.AWS)
+    assert 'backend "gcs"' in baseline(Cloud.GCP)
+
+
+AZURE_OCI_RISKY = """
+resource "azurerm_storage_account" "sa" {
+  public_network_access_enabled   = true
+  allow_nested_items_to_be_public = true
+  https_traffic_only_enabled      = false
+  min_tls_version                 = "TLS1_0"
+}
+
+resource "azurerm_network_security_rule" "ssh" {
+  source_address_prefix = "Internet"
+}
+
+resource "oci_objectstorage_bucket" "b" {
+  access_type = "ObjectRead"
+}
+
+resource "oci_core_security_list" "sl" {
+  ingress_security_rules {
+    source = "0.0.0.0/0"
+    tcp_options {
+      min = 22
+      max = 22
+    }
+  }
+}
+
+resource "google_storage_bucket_iam_member" "pub" {
+  member = "allUsers"
+}
+"""
+
+
+def test_iac_review_flags_azure_oci_and_gcp_risks() -> None:
+    _, findings = iac_review.review((SnapshotFile(path="infra/main.tf", content=AZURE_OCI_RISKY),))
+    found = rules(findings)
+    assert {
+        "azure-public-network",
+        "azure-public-blob",
+        "azure-http-allowed",
+        "old-tls",
+        "azure-nsg-any-source",
+        "oci-public-bucket",
+        "open-to-world",
+        "public-iam-member",
+    } <= found
