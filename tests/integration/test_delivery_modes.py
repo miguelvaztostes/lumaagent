@@ -80,6 +80,13 @@ def test_delivery_modes(database: tuple[Engine, sessionmaker[Session], str]) -> 
     )
     assert bad.status_code == 422
     assert client.post(f"/v1/sessions/{iac}/iac/baseline", headers=headers).status_code == 201
+    azure = client.post(
+        f"/v1/sessions/{iac}/iac/baseline", headers=headers, json={"cloud": "azure"}
+    )
+    assert azure.status_code == 201
+    assert azure.json()[0]["name"] == "iac/terraform/baseline-azure.tf"
+    bad = client.post(f"/v1/sessions/{iac}/iac/baseline", headers=headers, json={"cloud": "ibm"})
+    assert bad.status_code == 422
     assert (
         client.post(
             f"/v1/sessions/{cicd}/cicd/pipeline",

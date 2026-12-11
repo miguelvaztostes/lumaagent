@@ -5,7 +5,8 @@ from uuid import UUID
 
 from luma.delivery import iac_review, pipeline_review
 from luma.delivery.findings import report
-from luma.delivery.pipeline import TERRAFORM_BASELINE, generate
+from luma.delivery.pipeline import generate
+from luma.delivery.terraform import Cloud, baseline, gaps
 from luma.discovery.snapshot import RepositorySnapshot
 from luma.modes import ArtifactKind, ArtifactVersion, DraftInput, InvalidArtifact, ModesService
 from luma.workspace import Principal
@@ -86,15 +87,17 @@ class DeliveryService:
             ),
         )
 
-    def terraform_baseline(self, principal: Principal, session_id: UUID) -> list[ArtifactVersion]:
+    def terraform_baseline(
+        self, principal: Principal, session_id: UUID, cloud: Cloud = Cloud.CUSTOM
+    ) -> list[ArtifactVersion]:
         return self._store(
             principal,
             session_id,
             DraftInput(
                 kind=ArtifactKind.TERRAFORM,
-                name="iac/terraform/baseline.tf",
-                content=TERRAFORM_BASELINE,
+                name=f"iac/terraform/baseline-{cloud.value}.tf",
+                content=baseline(cloud),
                 sources=("luma:baseline",),
-                gaps=("Escolher a nuvem, o provider e o backend de estado remoto",),
+                gaps=gaps(cloud),
             ),
         )

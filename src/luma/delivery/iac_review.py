@@ -15,6 +15,7 @@ from luma.modes.secrets import find_secrets
 
 BLOCK = re.compile(r'^\s*(resource|data|module|terraform|provider|backend)\b\s*("([^"]+)")?')
 OPEN_WORLD = re.compile(r'"0\.0\.0\.0/0"|"::/0"')
+NETWORK_BLOCKS = ("security_group", "firewall", "security_list", "security_rule")
 WEB_PORT = re.compile(r"^\s*(from_port|to_port|port)\s*=\s*(80|443)\b")
 TF_LINE_RULES: tuple[tuple[str, Severity, re.Pattern[str], str, str], ...] = (
     (
@@ -58,6 +59,55 @@ TF_LINE_RULES: tuple[tuple[str, Severity, re.Pattern[str], str, str], ...] = (
         re.compile(r"\bskip_final_snapshot\s*=\s*true"),
         "Banco apagado sem snapshot final",
         "Desativar `skip_final_snapshot` em producao",
+    ),
+    (
+        "azure-public-network",
+        Severity.HIGH,
+        re.compile(r"\bpublic_network_access_enabled\s*=\s*true"),
+        "Recurso Azure aceitando acesso pela rede publica",
+        "Usar `public_network_access_enabled = false` e Private Endpoint",
+    ),
+    (
+        "azure-public-blob",
+        Severity.HIGH,
+        re.compile(r"\ballow_nested_items_to_be_public\s*=\s*true"),
+        "Storage Azure permite blobs publicos",
+        "Usar `allow_nested_items_to_be_public = false`",
+    ),
+    (
+        "azure-http-allowed",
+        Severity.HIGH,
+        re.compile(r"\b(https_traffic_only_enabled|enable_https_traffic_only)\s*=\s*false"),
+        "Storage Azure aceita HTTP sem TLS",
+        "Exigir HTTPS (`https_traffic_only_enabled = true`)",
+    ),
+    (
+        "old-tls",
+        Severity.MEDIUM,
+        re.compile(r'\bmin(imum)?_tls_version\s*=\s*"(TLS1_0|TLS1_1|1\.0|1\.1)"'),
+        "Versao de TLS antiga permitida",
+        "Exigir TLS 1.2 ou superior",
+    ),
+    (
+        "azure-nsg-any-source",
+        Severity.MEDIUM,
+        re.compile(r'\bsource_address_prefix\s*=\s*"(\*|Internet|0\.0\.0\.0/0)"'),
+        "Regra de NSG aceita qualquer origem",
+        "Confirmar que e porta web; senao restringir a faixas conhecidas ou VPN",
+    ),
+    (
+        "oci-public-bucket",
+        Severity.HIGH,
+        re.compile(r'\baccess_type\s*=\s*"Object(Read|ReadWithoutList)"'),
+        "Bucket OCI publico",
+        'Usar `access_type = "NoPublicAccess"` e pre-authenticated requests com prazo',
+    ),
+    (
+        "public-iam-member",
+        Severity.HIGH,
+        re.compile(r'"(allUsers|allAuthenticatedUsers)"'),
+        "Permissao concedida a qualquer pessoa na internet",
+        "Conceder so a contas e grupos conhecidos",
     ),
 )
 ANSIBLE_LINE_RULES: tuple[tuple[str, Severity, re.Pattern[str], str, str], ...] = (
@@ -148,7 +198,7 @@ def _terraform(item: SnapshotFile) -> list[Finding]:
                 found.append(Finding(rule, severity, item.path, number, message, fix))
         depth += code.count("{") - code.count("}")
         if depth == 0 and block:
-            if open_world_line and not web_only and "security_group" in block + "firewall":
+            if open_world_line and not web_only and any(k in block for k in NETWORK_BLOCKS):
                 found.append(
                     Finding(
                         "open-to-world",

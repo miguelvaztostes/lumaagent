@@ -25,7 +25,7 @@ escreve para a sua plataforma. As actions vem por tag e ficam como lacuna para f
 | Endpoint | Entrada | Artefato |
 | --- | --- | --- |
 | `POST /v1/sessions/$SID/iac/review` | snapshot | `iac/review.md` |
-| `POST /v1/sessions/$SID/iac/baseline` | nada | `iac/terraform/baseline.tf` |
+| `POST /v1/sessions/$SID/iac/baseline` | `{"cloud": "azure"}` (azure, oci, aws, gcp ou custom; padrao custom) | `iac/terraform/baseline-<cloud>.tf` |
 
 Terraform: segredo literal, regra aberta para a internet em porta que nao e 80/443, ACL publica,
 armazenamento sem criptografia, banco publico, IAM com `*`, sem protecao contra exclusao, sem
@@ -34,8 +34,13 @@ snapshot final, versao do Terraform e dos providers sem fixar, estado local.
 Ansible: segredo literal, TLS sem validar, erro ignorado, `hosts: all`, `shell`/`command`,
 `curl | sh` e play sem `serial`.
 
-A base de Terraform e neutra de nuvem: fixa versoes, padroniza tags e mostra as opcoes de backend
-remoto. A escolha de nuvem continua pendente e fica registrada como lacuna.
+A base de Terraform e gerada por nuvem publica. Azure e OCI sao as prioridades, AWS e GCP tambem
+estao prontas e `custom` deixa provider e backend para o time. Cada base fixa versoes, usa estado
+remoto com trava (azurerm com Entra ID, backend nativo `oci` do Terraform >= 1.12, s3 com
+`use_lockfile`, gcs), padroniza tags e lista os guardrails da nuvem. Assinatura, tenancy, projeto e
+buckets ficam em variaveis ou em `-backend-config`, nunca no arquivo. A revisao de IaC tambem
+reconhece riscos de Azure (rede publica, blob publico, HTTP, TLS antigo, NSG aberto), OCI (bucket
+publico, security list aberta) e GCP (`allUsers`).
 
 As revisoes sao por regras fixas, linha a linha. Elas apontam onde olhar; uma pessoa confirma.
 Arquivos excluidos do snapshot (`.env`, chaves, estados do Terraform) nunca sao lidos.

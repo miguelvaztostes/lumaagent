@@ -80,7 +80,7 @@ post /v1/sessions/$CICD/cicd/review @snapshot.json
 post /v1/sessions/$CICD/cicd/pipeline "{\"service_map_artifact_id\":\"$MAP\"}"
 IAC=$(session iac)
 post /v1/sessions/$IAC/iac/review @snapshot.json
-post /v1/sessions/$IAC/iac/baseline '{}'
+post /v1/sessions/$IAC/iac/baseline '{"cloud":"azure"}'
 ```
 
 Para ligar os KPIs de negocio aos SLOs, aprove o `slo/slos.yaml` com o revisor e rode o modo de
