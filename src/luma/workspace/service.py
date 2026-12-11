@@ -135,6 +135,7 @@ class EvidenceView(DomainModel):
     retrieved_at: AwareDateTime
     summary: str
     unit: str | None
+    statistics: dict[str, Any] | None = None
 
 
 class HypothesisView(DomainModel):
@@ -209,6 +210,7 @@ def _evidence_view(item: Evidence) -> EvidenceView:
         retrieved_at=item.retrieved_at,
         summary=item.summary,
         unit=item.unit,
+        statistics=None if item.statistics is None else item.statistics.model_dump(mode="json"),
     )
 
 
