@@ -36,7 +36,7 @@ def test_bootstrap_is_idempotent_and_writes_only_a_digest(
     )
     assert (first.tenant_created, first.resources_created, first.integrations_created) == (
         True,
-        1,
+        2,
         1,
     )
     assert first.grant_written
@@ -69,7 +69,10 @@ def test_runtime_assembles_from_lab_config(
 ) -> None:
     _, factory, _ = database
     config = RuntimeConfig.load(LAB / "luma.json")
-    environ: dict[str, Any] = {"LUMA_CONNECTOR_SECRET_ZABBIX_LAB": "k" * 64}
+    environ: dict[str, Any] = {
+        "LUMA_CONNECTOR_SECRET_ZABBIX_LAB": "k" * 64,
+        "LUMA_CONNECTOR_SECRET_PG_LAB": "p" * 48,
+    }
     runtime = build_runtime(
         config,
         factory,

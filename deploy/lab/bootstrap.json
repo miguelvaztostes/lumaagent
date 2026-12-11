@@ -12,6 +12,14 @@
       "name": "luma-lab-host",
       "environment": "test",
       "criticality": "high"
+    },
+    {
+      "resource_id": "5b0c7a1e-0000-4000-8000-00000000b002",
+      "provider": "postgres",
+      "external_id": "zabbix",
+      "name": "banco-do-zabbix",
+      "environment": "test",
+      "criticality": "high"
     }
   ],
   "integrations": [

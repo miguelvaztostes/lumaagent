@@ -30,6 +30,21 @@ compose up -d --wait zabbix-db zabbix-server zabbix-web zabbix-agent luma-db
 echo "3/4 Configurando o Zabbix (host, trigger, usuario somente leitura, webhook)"
 compose run --rm zabbix-setup
 
+echo "3b/4 Criando no banco do Zabbix o usuario luma_monitor (so pg_monitor, sem acesso a tabelas)"
+PG_MONITOR_PASSWORD="$(grep -E '^LUMA_CONNECTOR_SECRET_PG_LAB=' .env | cut -d= -f2-)"
+if [[ ${#PG_MONITOR_PASSWORD} -lt 24 ]]; then
+  echo "LUMA_CONNECTOR_SECRET_PG_LAB no .env precisa de 24+ caracteres (openssl rand -hex 24)." >&2
+  exit 1
+fi
+compose exec -T zabbix-db psql -q -v ON_ERROR_STOP=1 -U zabbix -d zabbix \
+  -v pw="$PG_MONITOR_PASSWORD" >/dev/null <<'SQL'
+SELECT 'CREATE ROLE luma_monitor LOGIN'
+WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'luma_monitor') \gexec
+ALTER ROLE luma_monitor WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION PASSWORD :'pw';
+GRANT pg_monitor TO luma_monitor;
+REVOKE ALL ON SCHEMA public FROM luma_monitor;
+SQL
+
 echo "4/4 Migrando, criando o tenant e subindo API e worker"
 compose up -d --force-recreate luma-api luma-worker prometheus grafana
 compose ps
