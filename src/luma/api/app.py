@@ -20,6 +20,7 @@ from luma.automation import AutomationService
 from luma.business import BusinessService
 from luma.delivery import DeliveryService
 from luma.discovery import DiscoveryService
+from luma.evidence.redaction import register_secrets_from_environment
 from luma.ingestion import EnvSecretResolver, IngestionService
 from luma.modes import ModesService
 from luma.observability import ObservabilityService
@@ -171,6 +172,7 @@ def create_app(
         summary="Evidence-first SRE investigation agent",
         version=__version__,
     )
+    register_secrets_from_environment(os.environ)
     application.state.ingestion_service = ingestion_service or _service_from_environment()
     application.state.workspace_service = workspace_service or _workspace_from_environment()
     application.state.authenticator = authenticator or TokenRegistry.from_environment()

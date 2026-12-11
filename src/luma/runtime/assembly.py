@@ -23,6 +23,7 @@ from luma.connectors.zabbix import ZabbixConnection, build_zabbix_connector, env
 from luma.connectors.zabbix.settings import TokenResolver
 from luma.domain import Resource
 from luma.evidence import EvidenceEngine
+from luma.evidence.redaction import register_secrets_from_environment
 from luma.investigation import Investigator, PostgresInvestigationStore
 from luma.models import GuardedModelClient, ModelClient
 from luma.models.guard import TraceSink
@@ -101,6 +102,7 @@ def build_runtime(
     clock: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Runtime:
     source = os.environ if environ is None else environ
+    register_secrets_from_environment(source)
     settings = ModelSettings.from_env(source)
     inner = model if model is not None else build_model_client(settings)
     registry = build_registry(config, env_token_resolver(source))

@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import Field
 
 from luma.domain.base import DomainModel
+from luma.evidence.redaction import redact
 from luma.models.contracts import (
     Message,
     ModelError,
@@ -119,7 +120,7 @@ class AskService:
         output = result.output
         cited = tuple(dict.fromkeys(item for item in output.cited_evidence if item in known))
         return Answer(
-            answer=output.answer,
+            answer=redact(output.answer).text,
             cited_evidence=cited,
             inconclusive=output.inconclusive or not cited,
             model=result.model,
