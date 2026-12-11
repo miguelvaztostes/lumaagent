@@ -14,6 +14,7 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
+from luma.telemetry import observe_investigation, observe_worker_pass
 from luma.workers.investigations import InvestigationWorker
 
 LOGGER = logging.getLogger("luma.worker")
@@ -43,6 +44,10 @@ def run_forever(
                 outcome.state.value if outcome.state else None,
                 outcome.ran,
             )
+        observe_worker_pass()
+        for outcome in outcomes:
+            if outcome.ran and outcome.state is not None:
+                observe_investigation(outcome.state.value)
         processed += len(outcomes)
         if on_pass is not None:
             on_pass(len(outcomes))
@@ -55,6 +60,14 @@ def main() -> None:  # pragma: no cover - process entrypoint, exercised in the l
     from luma.runtime import configure_logging
 
     configure_logging()
+    metrics_port = os.getenv("LUMA_WORKER_METRICS_PORT")
+    if metrics_port:
+        from prometheus_client import start_http_server
+
+        from luma.telemetry import REGISTRY
+
+        # Internal network only (never published); exposes bounded counters, no tenant data.
+        start_http_server(int(metrics_port), registry=REGISTRY)
     from luma.persistence import build_engine, build_session_factory
     from luma.runtime import RuntimeConfig, build_runtime
 

@@ -25,6 +25,7 @@ from luma.modes import ModesService
 from luma.observability import ObservabilityService
 from luma.postmortem import PostmortemService
 from luma.slo import SloService
+from luma.telemetry.http import TelemetryMiddleware
 from luma.workspace import WorkspaceService
 from luma.workspace.ask import AskService
 
@@ -198,6 +199,7 @@ def create_app(
         PostmortemService(modes, workspace) if modes and workspace else None
     )
     application.state.ask_service = ask_service or _ask_from_environment(workspace)
+    application.add_middleware(TelemetryMiddleware)
     application.include_router(system_router)
     application.include_router(ingest_router)
     application.include_router(workspace_router)

@@ -18,6 +18,7 @@ from luma.ingestion import (
     TenantUnavailable,
     UnknownResource,
 )
+from luma.telemetry import observe_ingest
 
 router = APIRouter(prefix="/v1/ingest", tags=["ingestion"])
 
@@ -88,10 +89,13 @@ async def ingest_event(
     try:
         result = await run_in_threadpool(service.ingest, integration_id, signed)
     except IngestionError as error:
+        observe_ingest("rejected")
         raise HTTPException(
             STATUS_BY_ERROR.get(type(error), status.HTTP_400_BAD_REQUEST),
             error.public_message,
         ) from None
+    for event in result.events:
+        observe_ingest("duplicate" if event.duplicate else "accepted")
     return IngestResponse(
         integration_id=result.integration_id,
         events=[

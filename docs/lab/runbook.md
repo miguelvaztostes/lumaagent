@@ -43,10 +43,11 @@ O `up.sh`:
 Da sua máquina:
 
 ```bash
-ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 usuario@IP_DA_VM
+ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 usuario@IP_DA_VM
 ```
 
 - Workspace da Luma: <http://localhost:8000/workspace>, entre com o `LUMA_WORKSPACE_TOKEN`.
+- Grafana: <http://localhost:3000>, usuário `admin` e senha `GRAFANA_ADMIN_PASSWORD`. O painel **Luma · Agente SRE** mostra investigações, webhooks, chamadas ao modelo, ferramentas, latência e a saúde do worker.
 - Zabbix: <http://localhost:8080>, usuário `Admin`, senha `ZBX_ADMIN_NEW_PASSWORD`.
 
 ## Gerar um incidente
@@ -76,3 +77,14 @@ rm -rf state                                 # apaga token do Zabbix e segredo d
   apague o media type `Luma` e o token `luma-readonly` no Zabbix, apague `state/zabbix.env` e
   rode `./up.sh` de novo.
 - Não aponte o laboratório para um Zabbix de produção nem para redes de clientes.
+
+## Observabilidade do próprio agente
+
+A Luma se monitora com o mesmo padrão que recomenda aos clientes:
+
+- **Logs em JSON** no stdout da API e do worker (`docker compose logs -f luma-api luma-worker`). Cada linha da API traz `request_id`, que também volta no cabeçalho `X-Request-ID`. Nenhum log contém token, segredo ou prompt.
+- **Métricas Prometheus**: a API expõe `/metrics` só com `Authorization: Bearer $LUMA_METRICS_TOKEN` (sem o token configurado a rota responde 404); o worker expõe na porta interna `9464`, fora do host.
+- **Alertas** em `observability/alerts.yml`: worker parado há mais de 2 minutos, API com mais de 5% de erro 5xx e modelo falhando em mais de 20% das chamadas.
+- Prometheus não publica porta no host; só o Grafana, e apenas em `127.0.0.1:3000`.
+
+Gere os dois valores novos do `.env` com `openssl rand -hex 32`.

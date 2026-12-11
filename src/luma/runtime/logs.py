@@ -50,6 +50,12 @@ class RedactingFilter(logging.Filter):
         return True
 
 
+def _request_id() -> str | None:
+    from luma.telemetry.http import REQUEST_ID
+
+    return REQUEST_ID.get()
+
+
 class JsonFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord) -> str:
         entry: dict[str, Any] = {
@@ -58,6 +64,9 @@ class JsonFormatter(logging.Formatter):
             "logger": record.name,
             "message": record.getMessage(),
         }
+        request_id = _request_id()
+        if request_id:
+            entry["request_id"] = request_id
         if record.exc_text:
             entry["exception"] = record.exc_text
         elif record.exc_info:

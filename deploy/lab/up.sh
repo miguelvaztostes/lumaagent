@@ -11,6 +11,13 @@ chmod 600 .env
 mkdir -p state
 chown 10001:10001 state
 chmod 700 state
+# Token de /metrics para o Prometheus (arquivo montado como secret, fora do Git)
+METRICS_TOKEN="$(grep -E '^LUMA_METRICS_TOKEN=' .env | cut -d= -f2-)"
+if [[ ${#METRICS_TOKEN} -lt 32 ]]; then
+  echo "LUMA_METRICS_TOKEN no .env precisa de 32+ caracteres (openssl rand -hex 32)." >&2
+  exit 1
+fi
+umask 077; printf '%s' "$METRICS_TOKEN" > state/metrics_token; chmod 444 state/metrics_token; umask 022
 
 compose() { docker compose --profile setup "$@"; }
 
@@ -24,14 +31,15 @@ echo "3/4 Configurando o Zabbix (host, trigger, usuario somente leitura, webhook
 compose run --rm zabbix-setup
 
 echo "4/4 Migrando, criando o tenant e subindo API e worker"
-compose up -d --force-recreate luma-api luma-worker
+compose up -d --force-recreate luma-api luma-worker prometheus grafana
 compose ps
 
 cat <<'MSG'
 
 Pronto. Da sua maquina, abra o tunel:
-  ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 usuario@IP_DA_VM
+  ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 usuario@IP_DA_VM
 Workspace da Luma: http://localhost:8000/workspace  (token = LUMA_WORKSPACE_TOKEN do .env)
 Zabbix:            http://localhost:8080            (Admin / ZBX_ADMIN_NEW_PASSWORD)
+Grafana:           http://localhost:3000            (admin / GRAFANA_ADMIN_PASSWORD), painel "Luma · Agente SRE"
 Para gerar um incidente de CPU: ./stress.sh 5
 MSG
