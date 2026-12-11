@@ -1,10 +1,10 @@
-# Teste completo no laboratorio (T17 a T28)
+# Teste completo no laboratorio (T17 a T37)
 
 Roteiro unico para testar tudo de uma vez numa VM **nova e so de teste**. Siga primeiro o
 [runbook do laboratorio](runbook.md) ate o `sudo ./up.sh` terminar. Nada aqui toca producao: o
 Zabbix e o do laboratorio e as acoes usam o executor simulado.
 
-Na sua maquina, com o tunel SSH aberto (`ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 ...`):
+Na sua maquina, com o tunel SSH aberto (`ssh -N -L 8000:127.0.0.1:8000 -L 8080:127.0.0.1:8080 -L 3000:127.0.0.1:3000 ...`):
 
 ```bash
 export API=http://localhost:8000
@@ -29,6 +29,40 @@ e linha do tempo. De o feedback (o postmortem usa isso):
 INV=$(curl -s -H "$(h $T)" $API/v1/investigations | jq -r '.[0].investigation_id')
 curl -s -H "$(h $T)" -H 'content-type: application/json' $API/v1/investigations/$INV/feedback \
   -d '{"verdict":"confirmed","outcome":"resolved","actual_cause":"carga de CPU do stress","action_taken":"parei o stress"}' | jq
+```
+
+Na tela da investigacao, use **Pergunte a Luma** ("por que voce acha que e CPU?"). A resposta
+precisa citar evidencias; clicar numa citacao rola ate ela. Sem chave de modelo configurada, o
+botao avisa que nao esta disponivel.
+
+### 1b. Como o host e monitorado e saude do banco do Zabbix
+
+O investigador pode pedir sozinho; para ver na mao, use o recurso do banco criado pelo `up.sh`:
+
+```bash
+curl -s -H "$(h $T)" $API/v1/investigations/$INV/evidence | jq '[.[] | {source, summary}]'
+```
+
+Procure evidencias de `describe_monitoring` (templates oficiais do Zabbix marcados como
+`oficial`, triggers com estado) e, se a Luma consultou o banco, de `query_diagnostic` com
+`connections`, `blocked_sessions` etc. O recurso `banco-do-zabbix` (provider `postgres`) usa o
+usuario `luma_monitor`, que so tem `pg_monitor`. Para conferir na VM que ele nao le tabelas:
+
+```bash
+sudo docker compose exec zabbix-db psql -U luma_monitor -d zabbix -c 'select count(*) from users'
+# esperado: ERROR: permission denied for table users
+```
+
+### 1c. A Luma se monitorando
+
+Abra <http://localhost:3000> (usuario `admin`, senha `GRAFANA_ADMIN_PASSWORD`) e o painel
+**Luma · Agente SRE**. Depois do stress deve aparecer: webhook aceito, investigacao finalizada,
+chamadas ao modelo e ferramentas. Toda resposta da API traz `X-Request-ID`; procure o mesmo id nos
+logs:
+
+```bash
+curl -s -D - -o /dev/null -H "$(h $T)" $API/v1/investigations | grep -i x-request-id
+sudo docker compose logs luma-api | grep <o id acima>
 ```
 
 ## 2. Discovery do repositorio
@@ -118,5 +152,11 @@ execucao volta 409 e fica registrada como `blocked`.
 - [ ] Todos os modos geram rascunhos que fazem sentido para o repositorio usado.
 - [ ] O postmortem nao mostra nomes de pessoas e so traz causa quando o feedback confirmou.
 - [ ] A acao simulada passa por proposto, aprovado, executando e sucesso.
+- [ ] O console mostra o logo da Luma; `?embed=1` esconde a barra lateral.
+- [ ] Evidencias de metrica tem grafico e "Pergunte a Luma" cita evidencias reais.
+- [ ] Grafana mostra o painel da Luma com dados; Prometheus nao tem porta aberta no host.
+- [ ] `describe_monitoring` marca os templates oficiais do Zabbix.
+- [ ] `luma_monitor` nao consegue ler tabelas do Zabbix.
+- [ ] Nenhuma evidencia, resposta ou log mostra o valor de `LUMA_CONNECTOR_SECRET_*`.
 
 Anote o que estranhar e me mande; cada item vira ajuste numa tarefa.
