@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import Annotated, Protocol
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from luma.domain.base import DomainModel
 from luma.workspace import Principal, Role
+from luma.workspace.core_roles import CoreRole, roles_from_core
 
 MIN_TOKEN_LENGTH = 32
 MAX_TOKEN_LENGTH = 512
@@ -29,6 +30,20 @@ class TokenGrant(DomainModel):
     tenant_id: UUID
     subject: Annotated[str, Field(min_length=1, max_length=128, pattern=r"^[A-Za-z0-9_.@:\-]+$")]
     roles: frozenset[Role] = Field(min_length=1)
+
+    @field_validator("roles", mode="before")
+    @classmethod
+    def _core_roles(cls, value: object) -> object:
+        # Grants may name the agent roles (viewer, responder) or the Luma core roles (Owner,
+        # Admin, Technician, Commercial, CustomerViewer). Core roles are translated fail-closed.
+        if not isinstance(value, list | tuple | set | frozenset):
+            return value
+        agent = {Role(item) for item in value if item in set(Role)}
+        core = [item for item in value if isinstance(item, str) and item in set(CoreRole)]
+        unknown = [item for item in value if item not in set(Role) and item not in set(CoreRole)]
+        if unknown:
+            raise ValueError("unknown role")
+        return frozenset(agent | roles_from_core(core))
 
 
 class Authenticator(Protocol):

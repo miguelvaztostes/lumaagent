@@ -8,7 +8,7 @@ The files live next to this module in ``console/`` and are read once at import t
 
 from pathlib import Path
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
 router = APIRouter(prefix="/workspace", include_in_schema=False)
@@ -27,6 +27,10 @@ CONSOLE_DIR = Path(__file__).with_name("console")
 HTML = (CONSOLE_DIR / "index.html").read_text(encoding="utf-8")
 CSS = (CONSOLE_DIR / "console.css").read_text(encoding="utf-8")
 JS = (CONSOLE_DIR / "console.js").read_text(encoding="utf-8")
+# Official Luma brand (same artwork as the luma-o11y panel). Fixed allowlist: no path from the URL.
+BRAND = {
+    name: (CONSOLE_DIR / "brand" / name).read_bytes() for name in ("luma-logo.png", "luma-mark.png")
+}
 
 
 @router.get("")
@@ -42,3 +46,12 @@ def stylesheet() -> Response:
 @router.get("/console.js")
 def script() -> Response:
     return Response(JS, media_type="text/javascript; charset=utf-8", headers=SECURITY_HEADERS)
+
+
+@router.get("/brand/{name}")
+def brand(name: str) -> Response:
+    content = BRAND.get(name)
+    if content is None:
+        raise HTTPException(status_code=404)
+    headers = {**SECURITY_HEADERS, "Cache-Control": "public, max-age=86400"}
+    return Response(content, media_type="image/png", headers=headers)

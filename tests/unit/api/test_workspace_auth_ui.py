@@ -98,3 +98,44 @@ def test_console_page_has_no_inline_script_or_style() -> None:
     assert 'href="/workspace/console.css"' in HTML
     assert " style=" not in HTML and " on" + "click=" not in HTML
     assert "@import" not in CSS and "url(http" not in CSS
+
+
+def test_core_roles_translate_fail_closed() -> None:
+    from luma.workspace.core_roles import roles_from_core
+
+    assert roles_from_core(["Owner"]) == {Role.RESPONDER}
+    assert roles_from_core(["Technician", "Commercial"]) == {Role.RESPONDER, Role.VIEWER}
+    assert roles_from_core(["Commercial"]) == {Role.VIEWER}
+    assert roles_from_core(["CustomerViewer"]) == frozenset()
+    assert roles_from_core(["owner", "root", ""]) == frozenset()
+
+
+def test_grants_accept_core_roles_and_reject_unknown() -> None:
+    admin = TokenGrant.model_validate(grant(roles=["Admin"]), strict=False)
+    assert admin.roles == {Role.RESPONDER}
+    mixed = TokenGrant.model_validate(grant(roles=["viewer", "Commercial"]), strict=False)
+    assert mixed.roles == {Role.VIEWER}
+    for roles in (["CustomerViewer"], ["superuser"], ["Admin", "root"]):
+        with pytest.raises(ValidationError):
+            TokenGrant.model_validate(grant(roles=roles), strict=False)
+
+
+def test_brand_assets_are_served_from_a_fixed_allowlist() -> None:
+    client = TestClient(create_app())
+    for name in ("luma-logo.png", "luma-mark.png"):
+        response = client.get(f"/workspace/brand/{name}")
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/png"
+        assert response.content.startswith(b"\x89PNG")
+        assert response.headers["x-content-type-options"] == "nosniff"
+    for name in ("../ui.py", "console.js", "luma-logo.svg"):
+        assert client.get(f"/workspace/brand/{name}").status_code == 404
+    assert 'src="/workspace/brand/luma-logo.png"' in HTML
+
+
+def test_console_uses_luma_panel_tokens_and_supports_embedding() -> None:
+    for token in ("--background:#06111F", "--brand-green:#35CA83", "--border-strong:#536D8E"):
+        assert token in CSS
+    assert "html[data-embed] .side{display:none}" in CSS
+    assert 'get("embed") === "1"' in JS
+    assert 'id="embed-nav"' in HTML

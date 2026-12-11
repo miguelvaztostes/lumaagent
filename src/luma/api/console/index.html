@@ -3,14 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Luma</title>
+<title>Luma · Agente SRE</title>
+<link rel="icon" type="image/png" href="/workspace/brand/luma-mark.png">
 <link rel="stylesheet" href="/workspace/console.css">
 <script src="/workspace/console.js" defer></script>
 </head>
 <body>
 <div id="login" class="login" hidden>
   <form id="login-form" class="login-card">
-    <div class="brand big"><span class="mark"></span>Luma</div>
+    <div class="brand big"><img class="logo" src="/workspace/brand/luma-logo.png" alt="Luma"></div>
+    <p class="tagline-line"><span class="brand"><span class="tagline">Agente SRE</span></span></p>
     <p class="muted">Agente de SRE com evidência. Entre com o token do seu workspace.</p>
     <label for="token">Token</label>
     <input id="token" type="password" autocomplete="off" required>
@@ -20,7 +22,8 @@
 </div>
 <div id="shell" class="shell" hidden>
   <aside class="side">
-    <div class="brand"><span class="mark"></span>Luma</div>
+    <div class="brand"><img class="logo" src="/workspace/brand/luma-logo.png" alt="Luma"></div>
+    <span class="brand"><span class="tagline">Agente SRE</span></span>
     <nav id="nav">
       <a href="#overview" data-view="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Visão geral</a>
       <a href="#investigations" data-view="investigations"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Investigações</a>
@@ -34,7 +37,16 @@
   </aside>
   <div class="main">
     <header class="top">
-      <h1 id="view-title"></h1>
+      <div class="row">
+        <img class="top-mark" src="/workspace/brand/luma-mark.png" alt="">
+        <h1 id="view-title"></h1>
+      </div>
+      <nav id="embed-nav" class="embed-nav" aria-label="Seções do agente">
+        <a href="#overview" data-view="overview">Visão geral</a>
+        <a href="#investigations" data-view="investigations">Investigações</a>
+        <a href="#actions" data-view="actions">Ações</a>
+        <a href="#build" data-view="build">Construir</a>
+      </nav>
       <div class="top-right">
         <span id="live" class="live"><span class="dot"></span>ao vivo</span>
         <button id="refresh" class="ghost" type="button">Atualizar</button>

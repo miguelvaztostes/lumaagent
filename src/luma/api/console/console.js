@@ -4,6 +4,8 @@
    session token in sessionStorage. Works against the JSON API, or against window.LUMA_DEMO. */
 {
 const $ = (id) => document.getElementById(id);
+/* ?embed=1: the console runs inside the Luma panel, which already shows brand, menu and user. */
+if (new URLSearchParams(location.search).get("embed") === "1") document.documentElement.dataset.embed = "";
 const SVG = "http://www.w3.org/2000/svg";
 
 function h(tag, props, ...kids) {
@@ -124,7 +126,7 @@ function navigate(name) {
   closeDrawer();
   view = TITLES[name] ? name : "overview";
   $("view-title").textContent = TITLES[view];
-  for (const a of document.querySelectorAll("#nav a")) a.classList.toggle("on", a.dataset.view === view);
+  for (const a of document.querySelectorAll("#nav a, #embed-nav a")) a.classList.toggle("on", a.dataset.view === view);
   render();
 }
 const render = guard(async () => {
@@ -336,7 +338,7 @@ function openInvestigation(id) {
   stopPoll();
   view = "investigations";
   $("view-title").textContent = "Investigação";
-  for (const a of document.querySelectorAll("#nav a")) a.classList.toggle("on", a.dataset.view === "investigations");
+  for (const a of document.querySelectorAll("#nav a, #embed-nav a")) a.classList.toggle("on", a.dataset.view === "investigations");
   loading();
   const load = guard(async () => {
     const [detail, timeline, evidence] = await Promise.all([

@@ -1,10 +1,18 @@
-:root{color-scheme:dark;--bg:#06111F;--surface:#0A1728;--panel:#0E1E33;--raise:#132741;
---border:#1F3148;--line:#18293F;--green:#35CA83;--lime:#9DFFBF;--ink:#FFFFFF;--muted:#9FB0C8;
---faint:#6B7E98;--red:#FF6B6B;--amber:#F5C26B;--blue:#6BB2FF;--violet:#B79BFF;
---r:12px;--font:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+:root{color-scheme:dark;
+/* Mesmos nomes e valores dos tokens do Tailwind da luma-o11y (frontend/tailwind.config.ts). */
+--background:#06111F;--surface:#0A1728;--panel:#0E1E33;--border:#24394D;--border-strong:#536D8E;
+--fg:#F3F7FB;--fg-muted:#A9B9CB;--fg-subtle:#8A9BB0;--fg-placeholder:#7D8FA3;
+--brand-green:#35CA83;--brand-green-hover:#4FD89A;--brand-blue:#192641;--brand-navy:#050910;
+--brand-ink:#16233D;--brand-lime:#9DFFBF;
+--shadow-glow:0 0 0 1px rgba(53,202,131,.18),0 24px 80px rgba(1,9,20,.52);
+/* Aliases internos do console */
+--bg:var(--background);--raise:#132741;--line:#18293F;--green:var(--brand-green);--lime:var(--brand-lime);
+--ink:var(--fg);--muted:var(--fg-muted);--faint:var(--fg-subtle);
+--red:#FF6B6B;--amber:#F5C26B;--blue:#6BB2FF;--violet:#B79BFF;
+--r:12px;--font:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);overflow-x:clip}
+body{margin:0;background:radial-gradient(circle at 80% 0%,rgba(25,38,65,.42),transparent 28%),radial-gradient(circle at 12% 12%,rgba(53,202,131,.12),transparent 32%),var(--bg);background-attachment:fixed;color:var(--ink);font:14px/1.5 var(--font);overflow-x:clip}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--lime)}
 [hidden]{display:none!important}
@@ -14,11 +22,11 @@ button{cursor:pointer;border-radius:10px;border:1px solid var(--border);backgrou
 padding:9px 14px;min-height:40px;transition:background .15s,border-color .15s}
 button:hover{border-color:var(--green)}
 button.primary{background:var(--green);border-color:var(--green);color:#03140B;font-weight:600}
-button.primary:hover{background:var(--lime)}
+button.primary:hover{background:var(--brand-green-hover);border-color:var(--brand-green-hover)}
 button.ghost{background:transparent}
 button.danger{border-color:#6B2B36;color:var(--red)}
 button:disabled{opacity:.45;cursor:not-allowed}
-input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--border);
+input,select,textarea{width:100%;background:var(--surface);border:1px solid var(--border-strong);
 border-radius:10px;padding:10px 12px;font-size:15px}
 textarea{min-height:84px;resize:vertical}
 label{display:block;font-size:13px;color:var(--muted);margin:12px 0 6px}
@@ -31,8 +39,10 @@ border-radius:18px;padding:28px}
 .login-card .primary{width:100%;margin-top:16px}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;letter-spacing:.2px}
 .brand.big{font-size:26px;margin-bottom:6px}
-.mark{width:22px;height:22px;border-radius:7px;background:conic-gradient(from 210deg,var(--green),var(--lime),var(--green));
-box-shadow:0 0 18px #35CA8366}
+.logo{display:block;height:30px;width:auto}
+.brand.big .logo{height:44px}
+.brand .tagline{font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--brand-green)}
+.top-mark{display:none;width:26px;height:26px}
 
 /* shell */
 .shell{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:100%}
@@ -194,3 +204,15 @@ flex-wrap:wrap;align-items:center;padding:12px}.side nav{flex-direction:row;flex
 .cols,.split,.g3,.g2{grid-template-columns:minmax(0,1fr)}.trail{grid-template-columns:repeat(5,minmax(0,1fr))}
 .top{position:static;padding:14px 16px}#view{padding:16px}.board{grid-template-columns:minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* Modo embutido: o console roda dentro do painel da Luma (iframe ou rota do shell React).
+   O shell hospedeiro ja mostra marca, menu e usuario; aqui fica so o conteudo. */
+html[data-embed] .side{display:none}
+html[data-embed] .shell{grid-template-columns:minmax(0,1fr)}
+html[data-embed] body{background:transparent}
+html[data-embed] .top{position:static;background:transparent;backdrop-filter:none}
+html[data-embed] .top-mark{display:block}
+html[data-embed] .embed-nav{display:flex}
+.embed-nav{display:none;gap:6px;flex-wrap:wrap}
+.embed-nav a{color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:8px;font-weight:500}
+.embed-nav a.on{background:var(--panel);color:var(--ink)}
