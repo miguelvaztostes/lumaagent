@@ -1,6 +1,13 @@
 # Laboratorio Luma + Zabbix 7. Portas publicadas so em 127.0.0.1: acesse por tunel SSH.
 name: luma-lab
 
+x-luma-env: &luma-env
+  LUMA_DATABASE_URL: postgresql+psycopg://luma_app:${LUMA_DB_APP_PASSWORD}@luma-db:5432/luma
+  LUMA_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${LUMA_DB_ADMIN_PASSWORD}@luma-db:5432/luma
+  LUMA_RUNTIME_CONFIG: /config/luma.json
+  LUMA_BOOTSTRAP_FILE: /config/bootstrap.json
+  LUMA_API_TOKENS_FILE: /lab/state/api_tokens.json
+
 x-luma: &luma
   build:
     context: ../..
@@ -9,12 +16,7 @@ x-luma: &luma
     - path: .env
     - path: state/zabbix.env
       required: false
-  environment:
-    LUMA_DATABASE_URL: postgresql+psycopg://luma_app:${LUMA_DB_APP_PASSWORD}@luma-db:5432/luma
-    LUMA_MIGRATION_DATABASE_URL: postgresql+psycopg://postgres:${LUMA_DB_ADMIN_PASSWORD}@luma-db:5432/luma
-    LUMA_RUNTIME_CONFIG: /config/luma.json
-    LUMA_BOOTSTRAP_FILE: /config/bootstrap.json
-    LUMA_API_TOKENS_FILE: /lab/state/api_tokens.json
+  environment: *luma-env
   volumes:
     - ./luma.json:/config/luma.json:ro
     - ./bootstrap.json:/config/bootstrap.json:ro
@@ -119,9 +121,48 @@ services:
   luma-worker:
     <<: *luma
     command: ["python", "-m", "luma.workers"]
+    environment:
+      <<: *luma-env
+      LUMA_WORKER_METRICS_PORT: "9464"
     depends_on:
       luma-bootstrap: {condition: service_completed_successfully}
+
+  # Observabilidade do proprio agente: Prometheus raspa API e worker; Grafana mostra o painel.
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus:/prometheus
+    secrets: [metrics_token]
+    depends_on: [luma-api]
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana-oss:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?defina no .env}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_SERVER_ROOT_URL: http://localhost:3000
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana:/var/lib/grafana
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on: [prometheus]
+    restart: unless-stopped
+
+secrets:
+  metrics_token:
+    file: ./state/metrics_token
 
 volumes:
   zabbix-db:
   luma-db:
+  prometheus:
+  grafana:

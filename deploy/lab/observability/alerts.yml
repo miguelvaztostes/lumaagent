@@ -1,0 +1,21 @@
+groups:
+  - name: luma-agent
+    rules:
+      - alert: LumaWorkerParado
+        expr: time() - luma_worker_last_pass_timestamp_seconds > 120
+        for: 2m
+        labels: {severity: high}
+        annotations:
+          summary: "Worker da Luma sem rodar ha mais de 2 minutos"
+      - alert: LumaApiErros5xx
+        expr: sum(rate(luma_http_requests_total{status=~"5.."}[5m])) / clamp_min(sum(rate(luma_http_requests_total[5m])), 1e-9) > 0.05
+        for: 10m
+        labels: {severity: medium}
+        annotations:
+          summary: "Mais de 5% das requisicoes da API da Luma com erro 5xx"
+      - alert: LumaModeloFalhando
+        expr: sum(rate(luma_model_calls_total{outcome!="ok"}[15m])) / clamp_min(sum(rate(luma_model_calls_total[15m])), 1e-9) > 0.2
+        for: 15m
+        labels: {severity: medium}
+        annotations:
+          summary: "Mais de 20% das chamadas ao modelo falhando"
