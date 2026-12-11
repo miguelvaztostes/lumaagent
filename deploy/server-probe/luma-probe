@@ -1,0 +1,89 @@
+#!/bin/sh
+# luma-probe: catalogo fechado de diagnosticos SO LEITURA para a Luma (ADR 0019).
+#
+# Instale como forced command no authorized_keys do usuario dedicado:
+#   restrict,command="/usr/local/bin/luma-probe" ssh-ed25519 AAAA... luma-agent
+# O SSH entrega o pedido em SSH_ORIGINAL_COMMAND. Qualquer coisa fora do catalogo e recusada.
+# Saida: linhas "chave=valor" so com numeros e nomes curtos. Nunca linhas de comando, argumentos,
+# variaveis de ambiente, conteudo de arquivos ou mensagens de log.
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export LC_ALL=C
+umask 077
+
+request="${SSH_ORIGINAL_COMMAND:-${1:-}}"
+
+safe_name() { tr -c 'A-Za-z0-9_.@:/-' '_' | cut -c1-80; }
+
+case "$request" in
+  catalog)
+    echo "templates=catalog uptime memory disk cpu_top mem_top services_failed journal_errors oom_kills listen_ports"
+    ;;
+  uptime)
+    read -r up _ < /proc/uptime
+    read -r l1 l5 l15 _ < /proc/loadavg
+    echo "uptime_seconds=${up%.*}"
+    echo "load1=$l1"; echo "load5=$l5"; echo "load15=$l15"
+    echo "cpus=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 0)"
+    ;;
+  memory)
+    awk '/^(MemTotal|MemAvailable|SwapTotal|SwapFree):/ {
+      k=$1; sub(":", "", k); printf "%s_kb=%d\n", tolower(k), $2 }' /proc/meminfo
+    ;;
+  disk)
+    df -P -k -x tmpfs -x devtmpfs -x overlay -x squashfs 2>/dev/null | awk 'NR>1 && NR<=21 {
+      gsub("%", "", $5); m=$6; gsub(/[^A-Za-z0-9_\/.-]/, "_", m);
+      printf "used_pct.%s=%d\n", substr(m, 1, 60), $5 }'
+    ;;
+  cpu_top)
+    # Somente o nome do executavel (comm), nunca argumentos: eles podem conter segredos.
+    ps -eo comm=,pcpu= --sort=-pcpu 2>/dev/null | head -5 | awk '{
+      c=$1; gsub(/[^A-Za-z0-9_.-]/, "_", c); printf "cpu_pct.%d.%s=%s\n", NR, substr(c, 1, 40), $2 }'
+    ;;
+  mem_top)
+    ps -eo comm=,pmem= --sort=-pmem 2>/dev/null | head -5 | awk '{
+      c=$1; gsub(/[^A-Za-z0-9_.-]/, "_", c); printf "mem_pct.%d.%s=%s\n", NR, substr(c, 1, 40), $2 }'
+    ;;
+  services_failed)
+    if command -v systemctl >/dev/null 2>&1; then
+      units=$(systemctl list-units --state=failed --plain --no-legend --no-pager 2>/dev/null | awk '{print $1}')
+      count=$(printf '%s\n' "$units" | grep -c . || true)
+      echo "failed_units=$count"
+      printf '%s\n' "$units" | grep . | head -10 | safe_name | awk '{printf "unit.%d=%s\n", NR, $0}'
+    else
+      echo "unsupported=systemd"
+    fi
+    ;;
+  journal_errors)
+    # Conta mensagens de prioridade err ou pior nos ultimos 15 min, por origem. Sem texto.
+    if command -v journalctl >/dev/null 2>&1; then
+      journalctl -q -p err --since "-15min" --no-pager -o export 2>/dev/null \
+        | awk -F= '/^SYSLOG_IDENTIFIER=/ {c[$2]++; t++} END {
+            printf "errors_15m=%d\n", t;
+            n=0; for (k in c) { if (n++ < 10) { g=k; gsub(/[^A-Za-z0-9_.-]/, "_", g);
+              printf "source.%s=%d\n", substr(g, 1, 40), c[k] } } }'
+    else
+      echo "unsupported=journald"
+    fi
+    ;;
+  oom_kills)
+    if command -v journalctl >/dev/null 2>&1; then
+      n=$(journalctl -q -k --since "-60min" --no-pager -o cat 2>/dev/null | grep -ci "out of memory" || true)
+      echo "oom_kills_60m=$n"
+    else
+      echo "unsupported=journald"
+    fi
+    ;;
+  listen_ports)
+    if command -v ss >/dev/null 2>&1; then
+      echo "tcp_listen=$(ss -Hltn 2>/dev/null | wc -l)"
+      echo "tcp_established=$(ss -Htn state established 2>/dev/null | wc -l)"
+    else
+      echo "unsupported=ss"
+    fi
+    ;;
+  *)
+    echo "error=not_in_catalog"
+    exit 2
+    ;;
+esac

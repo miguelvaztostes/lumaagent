@@ -17,7 +17,9 @@ _HANDLER_NAME = "luma"
 _PATTERNS = (
     re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]{8,}"),
     re.compile(r"(?i)\b(authorization|x-luma-signature)\s*[:=]\s*\S+"),
-    re.compile(r"(?i)\b(token|secret|password|passwd|api[_-]?key)\s*[:=]\s*[\"']?[^\s\"',;]{4,}[\"']?"),
+    re.compile(
+        r"(?i)\b(token|secret|password|passwd|api[_-]?key)\s*[:=]\s*[\"']?[^\s\"',;]{4,}[\"']?"
+    ),
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
     re.compile(r"\bsk-ant-[A-Za-z0-9_-]{16,}"),
     re.compile(r"postgres(?:ql)?(?:\+\w+)?://[^\s:/]+:[^\s@]+@"),

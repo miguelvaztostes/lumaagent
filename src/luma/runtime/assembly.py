@@ -15,9 +15,10 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from luma.audit import AuditSink
 from luma.connectors import Connector
-from luma.connectors.loki import LokiConnection, build_loki_connector
+from luma.connectors.loki import build_loki_connector
 from luma.connectors.postgres import PostgresConnection, build_postgres_connector
 from luma.connectors.prometheus import PrometheusConnection, build_prometheus_connector
+from luma.connectors.ssh import SshConnection, build_ssh_connector
 from luma.connectors.zabbix import ZabbixConnection, build_zabbix_connector, env_token_resolver
 from luma.connectors.zabbix.settings import TokenResolver
 from luma.domain import Resource
@@ -29,7 +30,7 @@ from luma.models.settings import ModelSettings, build_model_client
 from luma.persistence import ResourceRepository, tenant_transaction
 from luma.policies import ToolPolicy
 from luma.review import Reviewer
-from luma.runtime.config import RuntimeConfig
+from luma.runtime.config import Connection, RuntimeConfig
 from luma.runtime.sinks import LoggingAuditSink, LoggingTraceSink
 from luma.tools import ConnectorRegistry, ToolBroker
 
@@ -52,9 +53,11 @@ class ConfigPolicyStore:
 
 
 def build_connector(
-    connection: ZabbixConnection | PrometheusConnection | LokiConnection | PostgresConnection,
+    connection: Connection,
     resolve_token: TokenResolver,
 ) -> Connector:
+    if isinstance(connection, SshConnection):
+        return build_ssh_connector(connection, resolve_token)
     if isinstance(connection, PostgresConnection):
         return build_postgres_connector(connection, resolve_token)
     if isinstance(connection, ZabbixConnection):
