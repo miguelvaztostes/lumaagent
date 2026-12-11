@@ -26,8 +26,18 @@ function ev(source, ref, summary, unit, stats, quality = "valid") {
     interval_start: iso(now - 45 * min), interval_end: iso(now - 5 * min), retrieved_at: iso(now - 4 * min),
     summary, unit, statistics: stats };
 }
+function shapeFor(minimum, maximum, base) {
+  const out = [];
+  const start = base !== null && base !== undefined ? base : minimum;
+  for (let i = 0; i < 48; i++) {
+    const wobble = Math.sin(i * 1.7) * 0.04 * (maximum - minimum);
+    const v = i < 14 ? start + wobble : i < 22 ? start + ((maximum - start) * (i - 13)) / 9 + wobble : maximum - Math.abs(wobble) * 1.5;
+    out.push(i === 30 ? null : Math.round(Math.max(minimum, Math.min(maximum, v)) * 10) / 10);
+  }
+  return out;
+}
 function stats(minimum, mean, p95, maximum, base) {
-  return { points: 60, samples: 60, missing: 0, minimum, maximum, mean, p95, last: maximum,
+  return { sparkline: shapeFor(minimum, maximum, base), points: 60, samples: 60, missing: 0, minimum, maximum, mean, p95, last: maximum,
     last_sample_at: iso(now - 5 * min), stale: false, baseline_mean: base,
     baseline_delta_pct: base ? ((mean - base) / base) * 100 : null };
 }
@@ -250,6 +260,18 @@ const demo = {
       if (p.length === 2) return clone(d);
       if (p[2] === "timeline") return clone(timelines[p[1]]);
       if (p[2] === "evidence") return clone(evidences[p[1]]);
+      if (p[2] === "ask") {
+        await new Promise((r) => setTimeout(r, 900));
+        const e = evidences[p[1]] || [];
+        const q = (body.question || "").toLowerCase();
+        if (!e.length) return { answer: "Ainda não há evidência coletada para responder.", cited_evidence: [], inconclusive: true, model: "demo" };
+        if (q.includes("tráfego") || q.includes("trafego") || q.includes("campanha")) {
+          return { answer: "Não dá para afirmar. A Luma não tem métrica de requisições por segundo deste serviço, então o pico de tráfego não foi confirmado nem descartado.", cited_evidence: [], inconclusive: true, model: "demo" };
+        }
+        const cite = e.filter((x) => x.statistics).slice(0, 3);
+        return { answer: "O pico começou logo depois da mudança registrada. " + cite.map((x) => x.summary).join(" ") + " O que não aparece nas evidências não foi verificado.",
+          cited_evidence: cite.map((x) => x.evidence_id), inconclusive: false, model: "demo" };
+      }
       if (p[2] === "cancel") { d.summary.state = "cancelled"; d.can_cancel = false; timelines[p[1]].push({ at: iso(Date.now()), kind: "state", title: "cancelled", actor: demo.user }); return clone(d.summary); }
       if (p[2] === "feedback") { const f = { feedback_id: uid(), investigation_id: p[1], author: demo.user, ...body, created_at: iso(Date.now()) }; d.feedback.push(f);
         timelines[p[1]].push({ at: f.created_at, kind: "feedback", title: "Feedback: " + body.verdict, actor: demo.user }); return clone(f); }

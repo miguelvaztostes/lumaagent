@@ -54,7 +54,29 @@ def compute(
         stale=stale,
         baseline_mean=_round(baseline_mean),
         baseline_delta_pct=_round(delta_pct),
+        sparkline=sparkline(points),
     )
+
+
+SPARKLINE_BUCKETS = 48
+
+
+def sparkline(
+    points: Sequence[DataPoint], buckets: int = SPARKLINE_BUCKETS
+) -> tuple[float | None, ...]:
+    """Split the series into at most ``buckets`` contiguous groups and keep each group's mean.
+
+    A group without samples stays ``None``: a gap is shown as a gap, never as zero.
+    """
+    if not points:
+        return ()
+    count = min(buckets, len(points))
+    shape: list[float | None] = []
+    for index in range(count):
+        chunk = points[index * len(points) // count : (index + 1) * len(points) // count]
+        values = [point.value for point in chunk if point.value is not None]
+        shape.append(_round(sum(values) / len(values)) if values else None)
+    return tuple(shape)
 
 
 def coverage(statistics: EvidenceStatistics) -> float:

@@ -247,6 +247,48 @@ function rangeBar(stats, unit) {
   return h("div", {}, track, legend);
 }
 
+function sparkChart(stats, unit, start, end) {
+  const shape = (stats && stats.sparkline) || [];
+  if (shape.filter((v) => v !== null && v !== undefined).length < 2) return null;
+  const w = 320, hgt = 64, pad = 4;
+  const values = shape.filter((v) => v !== null && v !== undefined);
+  if (stats.baseline_mean !== null && stats.baseline_mean !== undefined) values.push(stats.baseline_mean);
+  let lo = Math.min(...values), hi = Math.max(...values);
+  if (hi === lo) { hi = lo + 1; }
+  const x = (i) => pad + (i / Math.max(1, shape.length - 1)) * (w - 2 * pad);
+  const y = (v) => hgt - pad - ((v - lo) / (hi - lo)) * (hgt - 2 * pad);
+  const svg = s("svg", { class: "spark", viewBox: "0 0 " + w + " " + hgt, preserveAspectRatio: "none", role: "img",
+    "aria-label": "Forma da série no intervalo da evidência" });
+  let d = "", area = "", open = false, first = 0, last = 0;
+  const closeArea = () => { if (open) area += "L" + x(last) + "," + (hgt - pad) + "L" + x(first) + "," + (hgt - pad) + "Z"; };
+  shape.forEach((v, i) => {
+    if (v === null || v === undefined) { closeArea(); open = false; return; }
+    if (!open) { d += "M" + x(i) + "," + y(v); area += "M" + x(i) + "," + y(v); first = i; open = true; }
+    else { d += "L" + x(i) + "," + y(v); area += "L" + x(i) + "," + y(v); }
+    last = i;
+  });
+  closeArea();
+  svg.append(s("path", { class: "spark-area", d: area }));
+  if (stats.baseline_mean !== null && stats.baseline_mean !== undefined) {
+    svg.append(s("line", { class: "spark-base", x1: pad, x2: w - pad, y1: y(stats.baseline_mean), y2: y(stats.baseline_mean) }));
+  }
+  svg.append(s("path", { class: "spark-line", d }));
+  const dot = s("circle", { class: "spark-dot", r: 3.5, cx: -10, cy: -10 });
+  svg.append(dot);
+  const t0 = new Date(start).getTime(), t1 = new Date(end).getTime();
+  svg.addEventListener("mousemove", (e) => {
+    const box = svg.getBoundingClientRect();
+    const i = Math.round(((e.clientX - box.left) / box.width) * (shape.length - 1));
+    const v = shape[Math.max(0, Math.min(shape.length - 1, i))];
+    const at = new Date(t0 + ((t1 - t0) * i) / Math.max(1, shape.length - 1));
+    if (v === null || v === undefined) { dot.setAttribute("cx", -10); showTip(e, fmtClock(at.toISOString()) + ": sem amostra"); return; }
+    dot.setAttribute("cx", x(i)); dot.setAttribute("cy", y(v));
+    showTip(e, fmtClock(at.toISOString()) + ": " + num(v, unit));
+  });
+  svg.addEventListener("mouseleave", () => { dot.setAttribute("cx", -10); hideTip(); });
+  return svg;
+}
+
 /* ---------------------------------------------------------------- overview */
 async function renderOverview() {
   const [items, plans] = await Promise.all([
@@ -371,9 +413,10 @@ function renderDetail(d, timeline, evidence) {
     h("div", { class: "when", text: fmtClock(t.at) + " · " + (TLKIND[t.kind] || t.kind) + (t.actor ? " · " + t.actor : "") }),
     h("div", { class: "what", text: t.kind === "state" ? (ISTATE[t.title] ? ISTATE[t.title][0] : t.title) : t.title }))));
 
-  const evCard = (e) => h("div", { class: "ev" },
+  const evCard = (e) => h("div", { class: "ev", "data-ev": e.evidence_id },
     h("div", { class: "row between" }, h("span", { class: "src", text: e.source + " · " + e.source_ref }), h("span", { class: "tag", text: QUALITY[e.quality] || e.quality })),
     h("div", { text: e.summary }),
+    e.statistics ? sparkChart(e.statistics, e.unit, e.interval_start, e.interval_end) : null,
     e.statistics ? rangeBar(e.statistics, e.unit) : null,
     h("div", { class: "faint", text: fmtClock(e.interval_start) + " a " + fmtClock(e.interval_end) }));
 
@@ -406,6 +449,7 @@ function renderDetail(d, timeline, evidence) {
       : TERMINAL.has(state) ? h("div", {}, h("span", { class: "pill s-warn", text: "INCONCLUSIVO" }), h("p", { class: "muted", text: "As evidências não sustentaram uma causa. Veja as lacunas abaixo." }))
       : h("div", {}, h("span", { class: "pill s-run", text: "Em andamento" }), h("p", { class: "muted", text: "A Luma está coletando evidências." })),
     d.gaps.length || d.limitations.length ? h("div", {}, h("h3", { text: "Lacunas e limites" }), h("ul", { class: "bul" }, [...d.gaps, ...d.limitations].map((g) => h("li", { text: g })))) : null,
+    askBox(sum.investigation_id, byId),
     h("div", {}, h("h3", { text: "Próximos passos" }),
       h("div", { class: "row" },
         h("button", { class: "primary", type: "button", text: "Propor ação", onclick: () => actionForm({ resource_id: sum.resource_id, investigation_id: sum.investigation_id }) }),
@@ -428,6 +472,45 @@ function renderDetail(d, timeline, evidence) {
       h("div", { class: "card" }, h("h2", { text: "Linha do tempo" }), timeline.length ? tl : h("div", { class: "empty", text: "Sem eventos." })),
       h("div", { class: "card" }, h("h2", { text: "Hipóteses" }), tree),
       conclusion));
+}
+
+function askBox(id, byId) {
+  const input = h("textarea", { id: "ask-q", maxlength: 500, rows: 2, placeholder: "Ex.: o que mudou antes do pico de CPU?" });
+  const out = h("div", { class: "ask-out", "aria-live": "polite" });
+  const send = h("button", { class: "primary", type: "submit", text: "Perguntar" });
+  const form = h("form", { class: "ask", onsubmit: async (e) => {
+    e.preventDefault();
+    const question = input.value.trim();
+    if (question.length < 3) return;
+    send.disabled = true;
+    out.replaceChildren(h("p", { class: "faint", text: "A Luma está lendo as evidências…" }));
+    try {
+      const a = await api("/v1/investigations/" + id + "/ask", { method: "POST", body: { question } });
+      out.replaceChildren(
+        h("div", { class: "row" }, a.inconclusive ? h("span", { class: "pill s-warn", text: "Inconclusivo" }) : h("span", { class: "pill s-ok", text: "Com evidência" }),
+          h("span", { class: "faint", text: a.model })),
+        h("p", { class: "ask-a", text: a.answer }),
+        a.cited_evidence.length ? h("div", { class: "chips" }, a.cited_evidence.map((ev) => {
+          const item = byId.get(ev);
+          return h("button", { class: "chip", type: "button", text: item ? item.source + " · " + item.source_ref : "evidência",
+            onclick: () => focusEvidence(ev) });
+        })) : null);
+    } catch (error) {
+      out.replaceChildren(h("p", { class: "error", text: /not configured|não está/.test(error.message)
+        ? "A pergunta livre não está ligada neste ambiente. Configure o modelo para usar." : error.message }));
+    } finally { send.disabled = false; }
+  } },
+  h("label", { for: "ask-q", text: "Pergunte à Luma sobre esta investigação" }), input,
+  h("div", { class: "row between" }, h("span", { class: "faint", text: "Responde só com as evidências daqui. Não executa nada." }), send));
+  return h("div", { class: "ask-wrap" }, form, out);
+}
+function focusEvidence(id) {
+  const card = document.querySelector('[data-ev="' + CSS.escape(id) + '"]');
+  if (!card) return;
+  const body = card.closest(".body");
+  if (body && body.hidden) { body.hidden = false; const head = body.previousElementSibling; if (head) head.setAttribute("aria-expanded", "true"); }
+  card.scrollIntoView({ behavior: "smooth", block: "center" });
+  card.classList.remove("flash"); void card.offsetWidth; card.classList.add("flash");
 }
 
 function feedbackForm(id) {

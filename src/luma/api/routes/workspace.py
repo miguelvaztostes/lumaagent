@@ -25,6 +25,7 @@ from luma.workspace import (
     WorkspaceError,
     WorkspaceService,
 )
+from luma.workspace.ask import Answer, AskService, AskUnavailable
 
 router = APIRouter(prefix="/v1/investigations", tags=["workspace"])
 
@@ -179,3 +180,33 @@ async def give_feedback(
         return await run_in_threadpool(service.give_feedback, principal, investigation_id, data)
     except WorkspaceError as error:
         raise _raise(error) from None
+
+
+class AskBody(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    question: str = Field(min_length=3, max_length=500)
+
+
+def get_ask(request: Request) -> AskService:
+    service: AskService | None = getattr(request.app.state, "ask_service", None)
+    if service is None:
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "ask is not configured")
+    return service
+
+
+@router.post("/{investigation_id}/ask", response_model=Answer)
+async def ask(
+    investigation_id: UUID,
+    body: AskBody,
+    principal: Caller,
+    service: Annotated[AskService, Depends(get_ask)],
+) -> Answer:
+    try:
+        return await run_in_threadpool(service.ask, principal, investigation_id, body.question)
+    except WorkspaceError as error:
+        raise _raise(error) from None
+    except AskUnavailable:
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "the model could not answer now"
+        ) from None
