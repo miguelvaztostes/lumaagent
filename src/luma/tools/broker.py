@@ -33,6 +33,7 @@ from luma.connectors import (
 )
 from luma.domain import InvestigationBudget, Resource
 from luma.domain.base import AwareDateTime, DomainModel
+from luma.evidence.redaction import redact
 from luma.policies import (
     DenyReason,
     PolicyDecision,
@@ -128,6 +129,32 @@ def _fingerprint(arguments: dict[str, Any]) -> str:
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _clean(value: str) -> str:
+    return redact(value).text
+
+
+def sanitize_result(result: ConnectorResult) -> ConnectorResult:
+    """Egress choke point (ADR 0020): every string a connector returns is masked before it reaches
+    evidence, the model, logs or the API, whatever the connector did or forgot to do."""
+    return result.model_copy(
+        update={
+            "source_ref": _clean(result.source_ref),
+            "detail": None if result.detail is None else _clean(result.detail),
+            "attributes": {_clean(k): _clean(v) for k, v in result.attributes.items()},
+            "alerts": tuple(
+                alert.model_copy(
+                    update={"title": _clean(alert.title), "external_id": _clean(alert.external_id)}
+                )
+                for alert in result.alerts
+            ),
+            "log_lines": tuple(
+                line.model_copy(update={"message": _clean(line.message)})
+                for line in result.log_lines
+            ),
+        }
+    )
 
 
 class ToolBroker:
@@ -280,6 +307,7 @@ class ToolBroker:
 
         if result.provider != provider or result.capability is not spec.capability:
             return self._error(provider, spec, "connector returned mismatched provenance")
+        result = sanitize_result(result)
         if (
             len(result.points) > MAX_POINTS
             or len(result.alerts) > MAX_ITEMS
