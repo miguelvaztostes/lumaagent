@@ -268,3 +268,17 @@ def test_record_requires_persistence() -> None:
     evidence = build(metric(1.0))
     with pytest.raises(RuntimeError):
         EvidenceEngine().record(evidence)
+
+
+def test_sparkline_keeps_shape_and_gaps() -> None:
+    from luma.evidence.statistics import sparkline
+
+    short = metric(1.0, None, 3.0).points
+    assert sparkline(short) == (1.0, None, 3.0)
+    long = metric(*[float(i) for i in range(100)]).points
+    shape = sparkline(long)
+    assert len(shape) == 48
+    assert shape[0] is not None and shape[-1] is not None and shape[0] < shape[-1]
+    assert sparkline(()) == ()
+    evidence = build(metric(90.0, None, 94.0), label="cpu.util")
+    assert evidence.statistics is not None and evidence.statistics.sparkline == (90.0, None, 94.0)

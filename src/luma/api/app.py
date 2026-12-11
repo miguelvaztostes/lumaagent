@@ -26,6 +26,7 @@ from luma.observability import ObservabilityService
 from luma.postmortem import PostmortemService
 from luma.slo import SloService
 from luma.workspace import WorkspaceService
+from luma.workspace.ask import AskService
 
 
 def _service_from_environment() -> IngestionService | None:
@@ -103,6 +104,27 @@ def _discovery_from_environment(modes: ModesService | None) -> DiscoveryService 
     return DiscoveryService(build_session_factory(build_engine(database_url)), modes, model=model)
 
 
+def _ask_from_environment(workspace: WorkspaceService | None) -> AskService | None:
+    if workspace is None:
+        return None
+    from luma.models import GuardedModelClient, ModelProvider, ModelSettings, build_model_client
+    from luma.runtime.sinks import LoggingTraceSink
+
+    settings = ModelSettings.from_env()
+    if settings.provider is ModelProvider.FAKE:
+        return None
+    try:
+        model = GuardedModelClient(
+            build_model_client(settings),
+            traces=LoggingTraceSink(),
+            timeout_seconds=settings.timeout_seconds,
+        )
+    except (ValueError, ImportError) as error:
+        LOGGER.warning("ask disabled: %s", type(error).__name__)
+        return None
+    return AskService(workspace, model)
+
+
 def _readiness_from_environment() -> Callable[[], bool] | None:
     database_url = os.getenv("LUMA_DATABASE_URL")
     if not database_url:
@@ -140,6 +162,7 @@ def create_app(
     automation_service: AutomationService | None = None,
     delivery_service: DeliveryService | None = None,
     action_service: ActionService | None = None,
+    ask_service: AskService | None = None,
 ) -> FastAPI:
     """Create the API. Database engines connect lazily; nothing external is called here."""
     application = FastAPI(
@@ -174,6 +197,7 @@ def create_app(
     application.state.postmortem_service = postmortem_service or (
         PostmortemService(modes, workspace) if modes and workspace else None
     )
+    application.state.ask_service = ask_service or _ask_from_environment(workspace)
     application.include_router(system_router)
     application.include_router(ingest_router)
     application.include_router(workspace_router)

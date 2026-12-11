@@ -216,3 +216,19 @@ html[data-embed] .embed-nav{display:flex}
 .embed-nav{display:none;gap:6px;flex-wrap:wrap}
 .embed-nav a{color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:8px;font-weight:500}
 .embed-nav a.on{background:var(--panel);color:var(--ink)}
+
+/* evidence sparkline and Ask Luma */
+.spark{width:100%;height:64px;display:block;margin:8px 0 2px;cursor:crosshair}
+.spark-line{fill:none;stroke:var(--brand-green);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.spark-area{fill:rgba(53,202,131,.12);stroke:none}
+.spark-base{stroke:var(--blue);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.spark-dot{fill:var(--brand-lime);stroke:var(--panel);stroke-width:2}
+.ask-wrap{border:1px solid var(--border);border-radius:var(--r);padding:12px 14px;background:var(--surface)}
+.ask label{margin-top:0}
+.ask textarea{min-height:60px}
+.ask .row{margin-top:8px}
+.ask-out:empty{display:none}
+.ask-out{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.ask-a{margin:8px 0;line-height:1.55}
+.ev.flash{animation:flash 1.6s ease-out}
+@keyframes flash{0%{box-shadow:0 0 0 2px var(--brand-green)}100%{box-shadow:0 0 0 2px transparent}}

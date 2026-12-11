@@ -137,11 +137,15 @@ class EvidenceStatistics(DomainModel):
     stale: bool = False
     baseline_mean: float | None = None
     baseline_delta_pct: float | None = None
+    # Downsampled shape of the series for charts: bucket means in time order, None = no sample.
+    sparkline: Annotated[tuple[float | None, ...], Field(max_length=60)] = ()
 
     @model_validator(mode="after")
     def validate_counts(self) -> Self:
         if self.samples + self.missing != self.points:
             raise ValueError("samples and missing must add up to points")
+        if len(self.sparkline) > self.points:
+            raise ValueError("sparkline cannot have more buckets than points")
         if self.samples == 0 and any(
             value is not None for value in (self.minimum, self.maximum, self.mean, self.last)
         ):
