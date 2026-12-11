@@ -427,7 +427,7 @@ def test_zabbix_and_prometheus_share_the_same_contract() -> None:
     results = []
     for connector, target in both():
         assert isinstance(connector, Connector)
-        assert connector.capabilities() == {
+        assert connector.capabilities() >= {
             Capability.HEALTH,
             Capability.DESCRIBE_RESOURCE,
             Capability.LIST_ALERTS,

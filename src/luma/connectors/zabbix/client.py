@@ -26,6 +26,8 @@ ALLOWED_METHODS = frozenset(
         "item.get",
         "history.get",
         "trend.get",
+        "template.get",
+        "trigger.get",
     }
 )
 UNAUTHENTICATED_METHODS = frozenset({"apiinfo.version"})

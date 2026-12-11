@@ -6,6 +6,7 @@
         "version": 1,
         "allowed_tools": [
           "describe_resource",
+          "describe_monitoring",
           "list_alerts",
           "query_metric",
           "query_logs"

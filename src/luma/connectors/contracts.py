@@ -29,6 +29,7 @@ class Capability(StrEnum):
     QUERY_TRACES = "query_traces"
     LIST_CHANGES = "list_changes"
     GET_DEPENDENCIES = "get_dependencies"
+    DESCRIBE_MONITORING = "describe_monitoring"
 
 
 class ResultStatus(StrEnum):
@@ -180,3 +181,5 @@ class Connector(Protocol):
     def list_changes(self, target: Target, window: TimeWindow) -> ConnectorResult: ...
 
     def get_dependencies(self, target: Target) -> ConnectorResult: ...
+
+    def describe_monitoring(self, target: Target) -> ConnectorResult: ...

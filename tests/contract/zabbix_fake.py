@@ -66,6 +66,35 @@ class FakeZabbix:
             },
         ]
     )
+    templates: list[dict[str, Any]] = field(
+        default_factory=lambda: [
+            {
+                "templateid": "10001",
+                "name": "Linux by Zabbix agent",
+                "vendor_name": "Zabbix",
+                "vendor_version": "7.0-2",
+            },
+            {"templateid": "20001", "name": "Lente App", "vendor_name": "", "vendor_version": ""},
+        ]
+    )
+    triggers: list[dict[str, Any]] = field(
+        default_factory=lambda: [
+            {
+                "triggerid": "1",
+                "description": "High CPU utilization",
+                "priority": "4",
+                "status": "0",
+                "value": "1",
+            },
+            {
+                "triggerid": "2",
+                "description": "Disk space is low",
+                "priority": "2",
+                "status": "1",
+                "value": "0",
+            },
+        ]
+    )
     overrides: dict[str, Handler] = field(default_factory=dict)
     requests: list[httpx.Request] = field(default_factory=list)
 
@@ -85,6 +114,8 @@ class FakeZabbix:
                 "history.get": self.history,
                 "trend.get": self.trends,
                 "problem.get": self.problems,
+                "template.get": self.templates,
+                "trigger.get": self.triggers,
             }
             result = defaults[method]
         return httpx.Response(200, json={"jsonrpc": "2.0", "result": result, "id": body["id"]})
