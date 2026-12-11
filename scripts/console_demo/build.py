@@ -4,6 +4,7 @@ Usage: python scripts/console_demo/build.py OUTPUT.html
 The product never serves this file; it exists so people can try the console without a backend.
 """
 
+import base64
 import sys
 from pathlib import Path
 
@@ -23,6 +24,12 @@ def build() -> str:
         '<script src="/workspace/console.js" defer></script>',
         '<meta name="claude:search" content="Luma console demo SRE">',
     )
+    for name in ("luma-logo.png", "luma-mark.png"):
+        data_uri = (
+            "data:image/png;base64,"
+            + base64.b64encode((CONSOLE / "brand" / name).read_bytes()).decode()
+        )
+        html = html.replace(f"/workspace/brand/{name}", data_uri)
     return html.replace(
         "</body>", "<script>\n" + data + "\n</script>\n<script>\n" + js + "\n</script>\n</body>"
     )
