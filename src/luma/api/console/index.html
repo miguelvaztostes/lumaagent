@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luma</title>
+<link rel="stylesheet" href="/workspace/console.css">
+<script src="/workspace/console.js" defer></script>
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="login-form" class="login-card">
+    <div class="brand big"><span class="mark"></span>Luma</div>
+    <p class="muted">Agente de SRE com evidência. Entre com o token do seu workspace.</p>
+    <label for="token">Token</label>
+    <input id="token" type="password" autocomplete="off" required>
+    <button class="primary" type="submit">Entrar</button>
+    <p id="login-error" class="error" role="alert"></p>
+  </form>
+</div>
+<div id="shell" class="shell" hidden>
+  <aside class="side">
+    <div class="brand"><span class="mark"></span>Luma</div>
+    <nav id="nav">
+      <a href="#overview" data-view="overview"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Visão geral</a>
+      <a href="#investigations" data-view="investigations"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>Investigações</a>
+      <a href="#actions" data-view="actions"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg>Ações</a>
+      <a href="#build" data-view="build"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Construir</a>
+    </nav>
+    <div class="side-foot">
+      <div id="who" class="who"></div>
+      <button id="logout" class="ghost" type="button">Sair</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="top">
+      <h1 id="view-title"></h1>
+      <div class="top-right">
+        <span id="live" class="live"><span class="dot"></span>ao vivo</span>
+        <button id="refresh" class="ghost" type="button">Atualizar</button>
+      </div>
+    </header>
+    <main id="view" tabindex="-1"></main>
+  </div>
+</div>
+<div id="drawer" class="drawer" hidden>
+  <div class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <header><h2 id="drawer-title"></h2><button id="drawer-close" class="ghost" type="button">Fechar</button></header>
+    <div id="drawer-body"></div>
+  </div>
+</div>
+<div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>

@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from luma.api.app import create_app
 from luma.api.auth import TokenGrant, TokenRegistry, token_digest
-from luma.api.ui import JS
+from luma.api.ui import CSS, HTML, JS
 from luma.workspace import Principal, Role
 
 TENANT = UUID("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
@@ -67,8 +67,8 @@ def test_ui_is_served_with_strict_headers() -> None:
     client = TestClient(create_app())
     for path, media in (
         ("/workspace", "text/html"),
-        ("/workspace/app.css", "text/css"),
-        ("/workspace/app.js", "text/javascript"),
+        ("/workspace/console.css", "text/css"),
+        ("/workspace/console.js", "text/javascript"),
     ):
         response = client.get(path)
         assert response.status_code == 200
@@ -88,3 +88,13 @@ def test_ui_script_never_builds_markup_from_data() -> None:
     assert "textContent" in JS
     assert 'credentials: "omit"' in JS
     assert "localStorage" not in JS
+    assert "new Function" not in JS and "document.write" not in JS
+
+
+def test_console_page_has_no_inline_script_or_style() -> None:
+    # The CSP forbids inline code; the page must load everything from its own origin.
+    assert "<script>" not in HTML and "<script " in HTML
+    assert 'src="/workspace/console.js"' in HTML
+    assert 'href="/workspace/console.css"' in HTML
+    assert " style=" not in HTML and " on" + "click=" not in HTML
+    assert "@import" not in CSS and "url(http" not in CSS
