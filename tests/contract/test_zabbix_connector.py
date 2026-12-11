@@ -415,3 +415,65 @@ def test_token_references_are_restricted() -> None:
     assert resolver("env:DATABASE_PASSWORD") is None
     assert resolver("env:LUMA_CONNECTOR_SECRET_SHORT") is None
     assert resolver("vault:LUMA_CONNECTOR_SECRET_X") is None
+
+
+# -- describe_monitoring (T34) ------------------------------------------------------------
+
+
+def test_describe_monitoring_lists_templates_and_triggers_without_expressions() -> None:
+    connector, fake = make()
+    result = connector.describe_monitoring(TARGET)
+    assert result.status is ResultStatus.OK
+    assert result.capability is Capability.DESCRIBE_MONITORING
+    assert result.attributes["template.00"] == "Linux by Zabbix agent | oficial | 7.0-2"
+    assert result.attributes["template.01"] == "Lente App | local"
+    assert result.attributes["templates_oficiais"] == "1"
+    assert result.attributes["trigger.00"] == "high | ativo | PROBLEMA | High CPU utilization"
+    assert result.attributes["trigger.01"].startswith("warning | desativado | ok")
+    assert result.attributes["triggers_em_problema"] == "1"
+    trigger_params = next(b for b in fake.bodies() if b["method"] == "trigger.get")["params"]
+    assert "expression" not in trigger_params["output"]
+    assert trigger_params["hostids"] == ["10084"]
+    template_params = next(b for b in fake.bodies() if b["method"] == "template.get")["params"]
+    assert template_params["hostids"] == ["10084"]
+
+
+def test_describe_monitoring_unknown_host_is_no_data() -> None:
+    connector, _ = make(FakeZabbix(hosts=[]))
+    assert connector.describe_monitoring(TARGET).status is ResultStatus.NO_DATA
+
+
+def test_describe_monitoring_truncates_triggers() -> None:
+    many = [
+        {"triggerid": str(i), "description": f"t{i}", "priority": "1", "status": "0", "value": "0"}
+        for i in range(60)
+    ]
+    connector, _ = make(FakeZabbix(triggers=many))
+    result = connector.describe_monitoring(TARGET)
+    assert result.truncated is True
+    assert result.attributes["triggers_total"] == "40"
+
+
+def test_describe_monitoring_rejects_malformed_payload() -> None:
+    fake = FakeZabbix(overrides={"trigger.get": lambda _: {"not": "a list"}})
+    connector, _ = make(fake)
+    result = connector.describe_monitoring(TARGET)
+    assert result.status is ResultStatus.ERROR
+    assert not result.attributes
+
+
+def test_describe_monitoring_surfaces_rpc_error() -> None:
+    fake = FakeZabbix(
+        overrides={
+            "template.get": lambda body: httpx.Response(
+                200,
+                json={
+                    "jsonrpc": "2.0",
+                    "error": {"code": -32500, "message": "No permissions"},
+                    "id": body["id"],
+                },
+            )
+        }
+    )
+    connector, _ = make(fake)
+    assert connector.describe_monitoring(TARGET).status is ResultStatus.ERROR

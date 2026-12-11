@@ -57,3 +57,6 @@ class BaseConnector:
 
     def get_dependencies(self, target: Target) -> ConnectorResult:
         return self._unsupported(Capability.GET_DEPENDENCIES)
+
+    def describe_monitoring(self, target: Target) -> ConnectorResult:
+        return self._unsupported(Capability.DESCRIBE_MONITORING)

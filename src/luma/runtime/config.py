@@ -26,7 +26,7 @@ ToolName = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,63}$")]
 class PolicyConfig(DomainModel):
     version: Annotated[int, Field(ge=1)] = 1
     allowed_tools: frozenset[ToolName] = frozenset(
-        {"describe_resource", "list_alerts", "query_metric", "query_logs"}
+        {"describe_resource", "describe_monitoring", "list_alerts", "query_metric", "query_logs"}
     )
     allowed_environments: frozenset[Environment] = frozenset(Environment)
     max_window_minutes: Annotated[int, Field(ge=5, le=7 * 24 * 60)] = 360

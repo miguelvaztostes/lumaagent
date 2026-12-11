@@ -31,6 +31,8 @@ SUPPORTED_MAJOR_VERSIONS = frozenset({7, 8})
 HISTORY_MAX_WINDOW = timedelta(hours=24)
 NUMERIC_VALUE_TYPES = {"0": 0, "3": 3}  # float, unsigned
 HISTORY_FETCH_LIMIT = 20_000
+MAX_TEMPLATES = 20
+MAX_TRIGGERS = 40
 SEVERITY = {
     "0": "not_classified",
     "1": "information",
@@ -82,6 +84,7 @@ class ZabbixConnector(BaseConnector):
                 Capability.DESCRIBE_RESOURCE,
                 Capability.LIST_ALERTS,
                 Capability.QUERY_METRIC,
+                Capability.DESCRIBE_MONITORING,
             }
         )
 
@@ -150,6 +153,80 @@ class ZabbixConnector(BaseConnector):
         }
         return self._result(
             Capability.DESCRIBE_RESOURCE, ref, status=ResultStatus.OK, attributes=attributes
+        )
+
+    def describe_monitoring(self, target: Target) -> ConnectorResult:
+        """Templates linked to the host and the triggers that watch it, never their expressions.
+
+        Expressions and macros can carry thresholds tied to credentials or internal names, so only
+        the trigger name, priority, enabled flag and current state leave the connector.
+        """
+        ref = f"host/{target.external_id}/monitoring"
+        try:
+            host = self._host(target)
+            if host is None:
+                return self._result(
+                    Capability.DESCRIBE_MONITORING, ref, status=ResultStatus.NO_DATA
+                )
+            hostid = str(host.get("hostid", ""))
+            templates = self._client.call(
+                "template.get",
+                {
+                    "output": ["templateid", "name", "vendor_name", "vendor_version"],
+                    "hostids": [hostid],
+                    "limit": MAX_TEMPLATES,
+                },
+            )
+            triggers = self._client.call(
+                "trigger.get",
+                {
+                    "output": ["triggerid", "description", "priority", "status", "value"],
+                    "hostids": [hostid],
+                    "sortfield": "priority",
+                    "sortorder": "DESC",
+                    "limit": MAX_TRIGGERS + 1,
+                },
+            )
+        except ZabbixError as error:
+            return self._error(Capability.DESCRIBE_MONITORING, ref, error)
+        if not isinstance(templates, list) or not isinstance(triggers, list):
+            return self._error(
+                Capability.DESCRIBE_MONITORING, ref, ZabbixError("invalid monitoring data")
+            )
+        attributes: dict[str, str] = {}
+        official = 0
+        for index, template in enumerate(templates[:MAX_TEMPLATES]):
+            if not isinstance(template, dict):
+                continue
+            vendor = str(template.get("vendor_name") or "")[:64]
+            is_official = vendor.lower() == "zabbix"
+            official += is_official
+            label = "oficial" if is_official else ("fornecedor " + vendor if vendor else "local")
+            version = str(template.get("vendor_version") or "")[:16]
+            name = str(template.get("name", ""))[:160]
+            attributes[f"template.{index:02d}"] = " | ".join(
+                part for part in (name, label, version) if part
+            )
+        valid = [trigger for trigger in triggers if isinstance(trigger, dict)]
+        truncated = len(valid) > MAX_TRIGGERS
+        firing = 0
+        for index, trigger in enumerate(valid[:MAX_TRIGGERS]):
+            severity = SEVERITY.get(str(trigger.get("priority")), "unknown")
+            enabled = "ativo" if str(trigger.get("status")) == "0" else "desativado"
+            state = "PROBLEMA" if str(trigger.get("value")) == "1" else "ok"
+            firing += state == "PROBLEMA"
+            name = str(trigger.get("description", ""))[:200]
+            attributes[f"trigger.{index:02d}"] = f"{severity} | {enabled} | {state} | {name}"
+        attributes["templates_total"] = str(len(templates))
+        attributes["templates_oficiais"] = str(official)
+        attributes["triggers_total"] = str(min(len(valid), MAX_TRIGGERS))
+        attributes["triggers_em_problema"] = str(firing)
+        return self._result(
+            Capability.DESCRIBE_MONITORING,
+            ref,
+            status=ResultStatus.OK,
+            attributes=attributes,
+            truncated=truncated,
         )
 
     def list_alerts(self, target: Target, query: AlertQuery) -> ConnectorResult:

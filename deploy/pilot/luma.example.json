@@ -5,7 +5,7 @@
       "flags": {"investigate": true, "shadow": true},
       "policy": {
         "version": 1,
-        "allowed_tools": ["describe_resource", "list_alerts", "query_metric"],
+        "allowed_tools": ["describe_resource", "describe_monitoring", "list_alerts", "query_metric"],
         "allowed_environments": ["production", "staging"],
         "max_window_minutes": 360
       },

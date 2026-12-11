@@ -82,6 +82,12 @@ def _describe(connector: Connector, target: Target, _: ToolArguments) -> Connect
     return connector.describe_resource(target)
 
 
+def _describe_monitoring(
+    connector: Connector, target: Target, _: ToolArguments
+) -> ConnectorResult:
+    return connector.describe_monitoring(target)
+
+
 def _query_metric(connector: Connector, target: Target, args: ToolArguments) -> ConnectorResult:
     assert isinstance(args, QueryMetricArguments)
     query = MetricQuery(
@@ -113,5 +119,12 @@ TOOLS: dict[str, ToolSpec] = {
         ),
         ToolSpec("list_alerts", 1, Capability.LIST_ALERTS, ListAlertsArguments, _list_alerts),
         ToolSpec("query_logs", 1, Capability.QUERY_LOGS, QueryLogsArguments, _query_logs),
+        ToolSpec(
+            "describe_monitoring",
+            1,
+            Capability.DESCRIBE_MONITORING,
+            NoArguments,
+            _describe_monitoring,
+        ),
     )
 }
